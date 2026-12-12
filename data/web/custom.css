@@ -113,6 +113,24 @@ meter {
 	background: linear-gradient(to right, green 0%, green 66%, red 66%, red 100%); /* Dégradé vert à gauche, rouge à droite */
 }
 
+/* Niveau 1750 Hz : le seuil est la ligne verticale */
+.tone-gauge {
+	background: #e0e0e0;
+}
+
+.tone-badge {
+	display: inline-block;
+	margin-left: 10px;
+	padding: 2px 10px;
+	border-radius: 4px;
+	background-color: #444;
+	color: white;
+}
+
+.tone-badge.on {
+	background-color: green;
+}
+
 /* Ligne verticale fixe */
 .meterline {
 	position: absolute;

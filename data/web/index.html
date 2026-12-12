@@ -90,7 +90,17 @@
                 <div class="w3-third"><h2>NIVEAU 1750 Hz</h2></div>
                 <div class="w3-twothird">
                     <input type="range" min="0" max="100" value="30" class="slider2" id="MagControl" style="width: 100%;">
-                    <p>Valeur : <span id="MagValue">30</span></p>
+                    <p>Seuil : <span id="MagValue">30</span></p>
+                    <div class="meter-container">
+                        <meter id="ToneGauge" class="tone-gauge" value="0" min="0" max="100"></meter>
+                        <div class="meterline" id="ToneThreshold" style="left: 30%;"></div>
+                    </div>
+                    <p>
+                        Niveau : <span id="ToneLevel">--</span> |
+                        Fréquence : <span id="ToneFreq">--</span> |
+                        Pureté : <span id="TonePurity">--</span>
+                        <span id="ToneDetected" class="tone-badge">Non détecté</span>
+                    </p>
                 </div>
             </div>
         </div>

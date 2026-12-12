@@ -152,11 +152,7 @@ void CRepeater::OnTimer1S()
   {
     case IDLE:
     {
-      if (_audio->Is1750Detected() && _CD)
-      {
-        Actions(START_TX);
-        _counter = 0;
-      }
+      // Left as soon as a call is detected, see OnUpdate()
       break;
     }
     case START_TX:
@@ -215,6 +211,12 @@ void CRepeater::OnTimer1S()
     " RSSI V = " +String(_RSSI.V) +
     " TOT Timer = " + String(_TOT_Counter) +
     " Squelch = " + String(_squelch),true, CLog::VERBOSE);
+
+  CToneDetector tone = _audio->Get1750Tone();
+  _log->Message("Tone Freq = " + String(tone.Frequency()) +
+    " Purity = " + String(tone.Purity()) +
+    " Level = " + String(tone.Level()) +
+    " Detected = " + String((int)tone.Detected()),true, CLog::VERBOSE);
 }
 
 /*****************************************************************************/
@@ -321,6 +323,12 @@ void CRepeater::OnUpdate()
       Actions(START_TX);
     }
     _lastState = _currentState;
+
+    // 1750 Hz call: checked in each loop, not to miss a short one
+    if (_step == IDLE && _CD && _audio->Is1750Detected())
+    {
+      Actions(START_TX);
+    }
     
     // Carriage Detect Management
     if (_CD != _lastCD)
@@ -368,6 +376,16 @@ String CRepeater::onGet(const String& pCommand, const String& pData)
   if (pCommand == "RSSI")
   {
     Result = String(_RSSI.S);
+  }
+  else if (pCommand == "Tone")
+  {
+    CToneDetector tone = _audio->Get1750Tone();
+    JsonDocument json;
+    json["freq"] = (int)lroundf(tone.Frequency());
+    json["purity"] = (int)lroundf(tone.Purity() * 100.0f);
+    json["level"] = (int)lroundf(tone.Level());
+    json["detected"] = tone.Detected();
+    serializeJson(json, Result);
   }
   else if (pCommand == "Config")
   {
