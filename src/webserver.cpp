@@ -40,6 +40,11 @@
 #define FW_VERSION "unknown"
 #endif
 
+// env.hpp files older than this setting do not define it
+#ifndef WIFI_HOSTNAME
+#define WIFI_HOSTNAME "ham-esp32-rpt"
+#endif
+
 CWebServer::CWebServer () :
     _server (80),
     _ssid (WIFI_SSID),
@@ -57,7 +62,8 @@ CWebServer::CWebServer () :
         _log->Message ("LittleFS Mounting Error...", CLog::ERROR);
     }
 
-    // Setup Wifi
+    // Setup Wifi (the host name is only read when the station interface starts)
+    WiFi.setHostname(WIFI_HOSTNAME);
     WiFi.disconnect(true);
     delay (1000);
 

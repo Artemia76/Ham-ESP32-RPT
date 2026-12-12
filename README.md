@@ -153,6 +153,7 @@ _Below is an example of how you can instruct your audience on installing and set
    ```
    #define WIFI_SSID "My SSID"
    #define WIFI_PASSWORD "MyVerySecretPassword"
+   #define WIFI_HOSTNAME "ham-esp32-rpt"
    ```
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
