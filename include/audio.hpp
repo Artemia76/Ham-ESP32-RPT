@@ -111,6 +111,11 @@ public:
 
     void Set1750Threshold(const float& pThreshold);
 
+    /**
+     * @brief Write the threshold in flash, which freezes both cores: not while transmitting
+     */
+    void Save1750Threshold();
+
 protected:
 
     /**

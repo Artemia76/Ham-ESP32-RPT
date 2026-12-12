@@ -66,7 +66,6 @@ void CLog::Message (const String& pMessage, bool pCR, Level pLevel)
         {
             Serial.print(pMessage);
         }
-        Serial.flush();
     }
 }
 

@@ -26,6 +26,7 @@
 #include "app.hpp"
 #include "audio.hpp"
 #include "repeater.hpp"
+#include "txguard.hpp"
 
 CApp* Application;
 
@@ -35,10 +36,12 @@ CApp* Application;
  */
 void setup(void)
 {
+  TxGuard::Init(); // Transmitter off before anything else
   delay(5000);
   Application = CApp::Create();
   CRepeater::Create();
-  CWebServer::Create();
+  CWebServer::Create()->Start();
+  TxGuard::Start();
 }
 
 /**

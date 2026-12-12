@@ -25,6 +25,7 @@
 #define APP_HPP
 
 #include <Arduino.h>
+#include <atomic>
 #include <vector>
 
 #include <esp_system.h>
@@ -56,6 +57,11 @@ public:
      * 
      */
     void Loop ();
+
+    /**
+     * @brief Longest main loop duration (ms) since the last call
+     */
+    uint32_t TakeMaxLoop () { return _max_loop.exchange(0); }
 
 private:
     /**
@@ -98,6 +104,8 @@ private:
 
     uint32_t _free_heap;
     uint32_t _total_heap;
+    uint32_t _last_loop = 0;
+    std::atomic<uint32_t> _max_loop{0};
 };
 
 #endif //APP_HPP

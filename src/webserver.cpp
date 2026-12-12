@@ -266,22 +266,26 @@ CWebServer::CWebServer () :
         String Key = request->getParam(0)->name();
         String Param = request->getParam(0)->value();
         _log->Message ("Received set Key = " + Key + " : Value = " + Param, CLog::DEBUG);
+        bool accepted = false;
         for (auto Subcriber : _subscribers)
         {
-            if (Subcriber != nullptr)
-            {
-                Subcriber->onSet(Key, Param);
-            }
+            if (Subcriber != nullptr && Subcriber->onSet(Key, Param)) accepted = true;
         }
-        request->send(200);
+        request->send(accepted ? 200 : 400);
     });
 
-    // Routes are ready: connect, the server starts on the first IP address
+    _initialized = true;
+}
+
+/*****************************************************************************/
+
+void CWebServer::Start ()
+{
+    // The server itself starts on the first IP address
     WiFi.setAutoReconnect(true);
     _log->Message ("Connecting to " + String(_ssid) + " ...");
     WiFi.begin(_ssid, _password);
     WiFi.setSleep(false);
-    _initialized = true;
 }
 
 /*****************************************************************************/
