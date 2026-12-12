@@ -161,13 +161,10 @@ bool CAudio::Is1750Detected ()
 
 /*****************************************************************************/
 
-String CAudio::Get1750Status ()
+CToneDetector CAudio::Get1750Tone ()
 {
   std::lock_guard<std::recursive_mutex> lock(_mutex);
-  return "Tone Freq = " + String(_tone.Frequency()) +
-    " Purity = " + String(_tone.Purity()) +
-    " Level = " + String(_tone.Level()) +
-    " Detected = " + String(_tone.Detected() ? 1 : 0);
+  return _tone;
 }
 
 /*****************************************************************************/
