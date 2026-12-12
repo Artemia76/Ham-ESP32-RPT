@@ -143,6 +143,7 @@ private:
     AudioInfo _info;
     I2SStream _in;
     I2SStream _out;
+    CallbackStream _outCopy; // To the I2S, with a copy for the streaming
     SineWaveGenerator<int16_t> _ctcss_sine;
     GeneratedSoundStream<int16_t> _ctcss; 
     OutputMixer<int16_t> _mixer; 

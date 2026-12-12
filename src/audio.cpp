@@ -22,11 +22,24 @@
  */
 
  #include "audio.hpp"
+#include "audiotap.hpp"
+
+namespace
+{
+    /// Called by audio-tools with each block before the I2S: never waits, changes nothing
+    size_t streamCB (uint8_t* pData, size_t pLen)
+    {
+        static CAudioTap* tap = CAudioTap::Create();
+        tap->Write(pData, pLen);
+        return pLen;
+    }
+}
 
  CAudio::CAudio () :
     _info(22050, 1, 16),
     _ctcss(_ctcss_sine),
-    _mixer(_out, 3),
+    _outCopy(_out, streamCB),
+    _mixer(_outCopy, 3),
     _mixerIn1(1024,_mixer),
     _mixerIn2(1024,_mixer),
     _multiOutput(_mixerIn1,_fft),
