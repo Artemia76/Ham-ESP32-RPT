@@ -22,6 +22,23 @@
  */
 
  #include "audio.hpp"
+#include <esp_heap_caps.h>
+
+void* CAudio::operator new (size_t pSize)
+{
+    void* object = heap_caps_malloc(pSize, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    // Still works from the PSRAM, without the I2S callback
+    return object != nullptr ? object : ::operator new(pSize);
+}
+
+/*****************************************************************************/
+
+void CAudio::operator delete (void* pObject)
+{
+    heap_caps_free(pObject);
+}
+
+/*****************************************************************************/
 
  CAudio::CAudio () :
     _info(22050, 1, 16),
