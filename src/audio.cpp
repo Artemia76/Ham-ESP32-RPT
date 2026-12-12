@@ -268,5 +268,12 @@ void CAudio::Set1750Threshold(const float& pThreshold)
   _mag_threshold = pThreshold;
   if (_mag_threshold<0.0) _mag_threshold = 0.0;
   if (_mag_threshold>100.0) _mag_threshold = 100.0;
+}
+
+/*****************************************************************************/
+
+void CAudio::Save1750Threshold()
+{
+  std::lock_guard<std::recursive_mutex> lock(_mutex);
   _config.putFloat("MagThreshold",_mag_threshold);
 }

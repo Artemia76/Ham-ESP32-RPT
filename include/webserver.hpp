@@ -58,6 +58,11 @@ public:
      */
     bool IsOnline() const { return _serverStarted; }
 
+    /**
+     * @brief Connect to the WiFi, once every module able to answer requests is ready
+     */
+    void Start();
+
 protected:
 
     /**

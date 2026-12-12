@@ -35,12 +35,23 @@
 #include "audio.hpp"
 #include "rssi.hpp"
 #include "webserverevent.hpp"
+#include "setting.hpp"
+#include "txguard.hpp"
 
 // I/O PINs
 #define RX_LED 15
 #define TX_LED 14
 #define ANNONCE_BTN 11
-#define PTT 12
+
+// RSSI and carrier detection
+#define RSSI_PERIOD_MS 20    // INA219 reading period
+#define CD_ON_DELAY_MS 40    // Carrier seen during this time before opening
+#define CD_OFF_DELAY_MS 150  // Carrier lost during this time before closing
+#define INA219_MAX_ERRORS 3  // Consecutive errors before considering it lost
+#define INA219_RETRY_MS 5000
+
+// Delay before giving up waiting for the end of the 1750 Hz call
+#define START_TX_TIMEOUT_S 30
 
 /**
  * @brief Sequence step of repeater Grafcet
@@ -78,8 +89,11 @@ protected:
     * 
     * @param pCommand 
     * @param pData 
+    * @return false if the command is refused
+    * @details Called from the network task: the command is only queued, the
+    *          main loop applies it
     */
-    void onSet(const String& pCommand, const String& pData);
+    bool onSet(const String& pCommand, const String& pData);
   
     /**
      * @brief Background Update event 
@@ -117,6 +131,7 @@ private:
     uint8_t _counter;
     CTimer _t1s;
     CTimer _t500ms;
+    CTimer _tRSSI;
     INA219 _ina219;
     int _lastState;
     int _currentState;
@@ -132,6 +147,15 @@ private:
     int _squelch;
     bool _HalfSecondBlink;
     bool _ina219_ok;
+    uint8_t _ina219_errors;
+    uint32_t _ina219_retry;
+    uint32_t _cdSince;
+    QueueHandle_t _commands;
+    bool _dirty;
+    uint32_t _dirtySince;
+    bool _restart;
+    uint32_t _restartAt;
+    float _mag;
     CRSSI _rssi2signal;
     Preferences _config;
     String _start_message;
@@ -142,6 +166,15 @@ private:
 
     void OnTimer1S ();
     void OnTimer500ms ();
+
+    /// Read the RSSI and update the carrier detection
+    void OnTimerRSSI ();
+
+    /// Apply a command, from the main loop only
+    void Apply (const Setting& pSetting);
+
+    /// Write the settings in flash, freezes both cores for some ms
+    void SaveConfig ();
 };
 
  #endif
