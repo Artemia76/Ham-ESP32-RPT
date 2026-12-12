@@ -71,6 +71,13 @@ class CAudio : public CSingleTon<CAudio>, CAppEvent
 public:
 
     /**
+     * @brief Keep the object in internal RAM: an object of this size would go to the PSRAM,
+     *        where the I2S interrupt is not allowed to update the driver
+     */
+    static void* operator new (size_t pSize);
+    static void operator delete (void* pObject);
+
+    /**
      * @brief Analyse the FFT sampling. The target frequency is 1750Hz tone
      * 
      * @return true if 1750 Hz is detected as main frequency
