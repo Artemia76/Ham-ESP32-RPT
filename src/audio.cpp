@@ -22,22 +22,37 @@
  */
 
  #include "audio.hpp"
+#include "audiotap.hpp"
+
+namespace
+{
+    /// Called by audio-tools with each block before the I2S: never waits, changes nothing
+    size_t streamCB (uint8_t* pData, size_t pLen)
+    {
+        static CAudioTap* tap = CAudioTap::Create();
+        tap->Write(pData, pLen);
+        return pLen;
+    }
+}
 
  CAudio::CAudio () :
     _info(22050, 1, 16),
     _ctcss(_ctcss_sine),
-    _mixer(_out, 3),
-    _mixerIn1(1024,_mixer),
-    _mixerIn2(1024,_mixer),
+    _outCopy(_out, streamCB),
+    _mixer(_outCopy, 3),
+    _mixerIn1(_mixer,0),
+    _mixerIn2(_mixer,1),
+    _mixerIn3(_mixer,2),
     _multiOutput(_mixerIn1,_fft),
     _source("/wav",".wav"),
     _player(_source,_mixerIn2,_decoder),
     _inCopier(_multiOutput, _in, 1024),
-    _ctcss_copier(_mixer,_ctcss),
+    _ctcss_copier(_mixerIn3,_ctcss),
     _mag_threshold(30.0),
     _1750_hyst(100.0),
     _CTCSSEnabled(false),
     _audio_ok(false),
+    _player_ok(false),
     _is_playing(false)
     
 {
@@ -100,10 +115,11 @@
     _player.setAudioInfo(_info);
     _player.setSilenceOnInactive(true);
     _player.setAutoFade(true);
-    if (!_player.begin(0,false))
+    _player_ok = _player.begin(0,false);
+    if (!_player_ok)
     {
-      _log->Message("Failed : Unable to set Player");
-      return;
+      // The repeater still works without its announces
+      _log->Message("No wav file, announces disabled");
     }
 
     //
@@ -119,7 +135,8 @@
     //
     // Configure Mixer
     //
-    if (!_mixer.begin(1024))
+    _mixer.setAutoIndex(false); // Each source writes to its own input
+    if (!_mixer.begin(2048))
     {
       _log->Message("Failed : Unable to set mixer");
       return;
@@ -212,7 +229,7 @@ void CAudio::SetVolume(int pChannel, float pValue)
 void CAudio::Play(const String& pSound, float pVolume)
 {
   std::lock_guard<std::recursive_mutex> lock(_mutex);
-  if ((!_audio_ok) || (_is_playing)) return;
+  if ((!_audio_ok) || (!_player_ok) || (_is_playing)) return;
   _is_playing = true;
   SetVolume(1,pVolume);
   _player.setVolume(pVolume);
@@ -244,12 +261,20 @@ void CAudio::OnUpdate()
     // Audio Processing
     _inCopier.copy();
     _player.copy();
-    _ctcss_copier.copy();
 
-    if (_mixer.size() > 0)
-    {
-      _mixer.flushMixer();
-    }
+    // The received audio sets the pace: the other inputs always get the same length
+    _mixerIn2.Silence(_mixerIn2.Missing(_mixerIn1));
+    _ctcss_copier.copyBytes(_mixerIn3.Missing(_mixerIn1));
+    _mixer.flushMixer();
+}
+
+/*****************************************************************************/
+
+void CAudio::Suspend()
+{
+  std::lock_guard<std::recursive_mutex> lock(_mutex);
+  _audio_ok = false;
+  _player.end();
 }
 
 /*****************************************************************************/
@@ -268,5 +293,12 @@ void CAudio::Set1750Threshold(const float& pThreshold)
   _mag_threshold = pThreshold;
   if (_mag_threshold<0.0) _mag_threshold = 0.0;
   if (_mag_threshold>100.0) _mag_threshold = 100.0;
+}
+
+/*****************************************************************************/
+
+void CAudio::Save1750Threshold()
+{
+  std::lock_guard<std::recursive_mutex> lock(_mutex);
   _config.putFloat("MagThreshold",_mag_threshold);
 }

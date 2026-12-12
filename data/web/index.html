@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-    <title>Administration du relais F5ZEV</title>
+    <title>Administration du relais</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" charset="UTF-8">
     <link rel="stylesheet" type="text/css" href="w3.css">
     <link rel="stylesheet" type="text/css" href="custom.css">
@@ -25,12 +25,13 @@
         .btn-danger { background: red; color: white; border: none; padding: 0.5rem 1rem; border-radius: 0.5rem; cursor: pointer; }
         input, select { background: white; border: 1px solid #666; color: black; padding: 0.5rem; border-radius: 0.25rem; }
     </style>
+    <script type="text/javascript" src="ota.js" defer></script>
     <script type="text/javascript" src="script.js" defer></script>
 </head>
 <body>
     <header class="header">
         <div>
-            <h1 style="margin:0; font-size: 1.5rem;">F5ZEV - SHTSF</h1>
+            <h1 style="margin:0; font-size: 1.5rem;"><span id="hostName">HAM-ESP32-RPT</span> - SHTSF</h1>
             <span id="userRole" style="font-size: 0.8rem; font-weight: bold;">Chargement...</span>
         </div>
         <div>
@@ -43,6 +44,8 @@
     <div class="nav-tabs">
         <div id="tabDashboard" class="nav-tab active" onclick="showTab('dashboard')">Tableau de bord</div>
         <div id="tabAdmin" class="nav-tab hidden" onclick="showTab('admin')">Gestion Utilisateurs</div>
+        <div id="tabSystem" class="nav-tab hidden" onclick="showTab('system')">Système</div>
+        <div id="tabAccount" class="nav-tab" onclick="showTab('account')">Mon compte</div>
     </div>
 
     <div id="dashboardSection" class="container">
@@ -96,7 +99,7 @@
             <div class="w3-row-padding">
                 <div class="w3-third"><h2>ANTI-BAVARD (TOT, en secondes)</h2></div>
                 <div class="w3-twothird">
-                    <input type="range" min="0" max="600" value="180" class="slider2" id="TOTControl" style="width: 100%;">
+                    <input type="range" min="30" max="600" value="180" class="slider2" id="TOTControl" style="width: 100%;">
                     <p>Valeur : <span id="TOTValue">180</span></p>
                 </div>
             </div>
@@ -138,7 +141,7 @@
             <h3>Ajouter un utilisateur</h3>
             <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
                 <input type="text" id="newUsername" placeholder="Nom d'utilisateur">
-                <input type="password" id="newPassword" placeholder="Mot de passe">
+                <input type="password" id="newPassword" placeholder="Mot de passe (8 caractères min.)">
                 <select id="newRole">
                     <option value="Utilisateur">Utilisateur</option>
                     <option value="Modérateur">Modérateur</option>
@@ -165,6 +168,59 @@
                 <button class="btn-action" onclick="document.getElementById('importFile').click()">Importer la config</button>
                 <input type="file" id="importFile" class="hidden" onchange="importConfig(this)">
             </div>
+        </div>
+    </div>
+
+    <div id="systemSection" class="container hidden">
+        <div class="card">
+            <h3>Diagnostic</h3>
+            <table class="user-table">
+                <tbody id="diagBody"></tbody>
+            </table>
+        </div>
+
+        <div class="card">
+            <h3>Diffusion audio</h3>
+            <p>Envoi des émissions au relais, qui les diffuse au public. État : <b id="streamState"></b></p>
+            <form id="streamForm" style="display: flex; gap: 1rem; flex-wrap: wrap; align-items: center;">
+                <label><input type="checkbox" id="streamEnabled"> Activer</label>
+                <input type="text" id="streamHost" placeholder="Adresse du relais" maxlength="64">
+                <input type="number" id="streamPort" placeholder="Port" min="1" max="65535" required>
+                <input type="password" id="streamToken" placeholder="Jeton (16 caractères min.)" minlength="16" maxlength="64" autocomplete="off">
+                <button class="btn-action" type="submit">Enregistrer</button>
+            </form>
+        </div>
+
+        <div class="card">
+            <h3>Mise à jour</h3>
+            <p>Le répéteur est arrêté pendant l'opération, puis redémarré. Comptes et réglages sont conservés.</p>
+            <table class="user-table">
+                <tr>
+                    <td>Firmware (firmware.bin)</td>
+                    <td><input type="file" id="firmwareFile" accept=".bin"></td>
+                    <td><button class="btn-action ota-button" onclick="sendUpdate('firmware')">Envoyer</button></td>
+                </tr>
+                <tr>
+                    <td>Fichiers web et annonces (littlefs.bin)</td>
+                    <td><input type="file" id="filesFile" accept=".bin"></td>
+                    <td><button class="btn-action ota-button" onclick="sendUpdate('files')">Envoyer</button></td>
+                </tr>
+            </table>
+            <progress id="otaProgress" max="100" value="0" style="width: 100%; margin-top: 1rem;"></progress>
+            <p id="otaStatus"></p>
+        </div>
+    </div>
+
+    <div id="accountSection" class="container hidden">
+        <div class="card">
+            <h3>Changer mon mot de passe</h3>
+            <p id="mustChange" class="hidden"><b>Le mot de passe par défaut est actif : change-le pour accéder au reste de l'interface.</b></p>
+            <form id="passwordForm" style="display: flex; gap: 1rem; flex-wrap: wrap;">
+                <input type="password" id="currentPassword" placeholder="Mot de passe actuel" autocomplete="current-password" required>
+                <input type="password" id="changedPassword" placeholder="Nouveau (8 caractères minimum)" autocomplete="new-password" minlength="8" required>
+                <input type="password" id="confirmPassword" placeholder="Confirmation" autocomplete="new-password" minlength="8" required>
+                <button class="btn-action" type="submit">Changer</button>
+            </form>
         </div>
     </div>
 

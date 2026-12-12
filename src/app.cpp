@@ -22,6 +22,7 @@
  */
 
 #include "app.hpp"
+#include "txguard.hpp"
 
 /*****************************************************************************/
 
@@ -43,6 +44,13 @@ CApp::~CApp ()
 
 void CApp::Loop ()
 {
+  TxGuard::Heartbeat();
+
+  // Longest time between two loops, the I2S buffers cover about 139 ms
+  uint32_t now = millis();
+  if (_last_loop != 0 && now - _last_loop > _max_loop) _max_loop = now - _last_loop;
+  _last_loop = now;
+
   for (auto Subscriber : _subscribers) //Call main loop for each subscriber
   {
       if (Subscriber != nullptr) // Be sure Subscriber is not null to avoid crash

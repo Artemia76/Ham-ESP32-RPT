@@ -109,7 +109,7 @@
 </head>
 <body>
     <div class="login-card">
-        <h1>HAM-ESP32-RPT</h1>
+        <h1 id="hostName">HAM-ESP32-RPT</h1>
         <p class="subtitle">Tableau de bord sécurisé</p>
         
         <form id="loginForm">
@@ -127,6 +127,13 @@
     </div>
 
     <script>
+        // Without an answer, the default name stays
+        fetch('/auth/status').then(response => response.json()).then(data => {
+            if (!data.hostname) return;
+            document.title = `Connexion - ${data.hostname}`;
+            document.getElementById('hostName').textContent = data.hostname;
+        }).catch(() => {});
+
         document.getElementById('loginForm').onsubmit = async (e) => {
             e.preventDefault();
             const btn = document.getElementById('loginBtn');
@@ -149,6 +156,8 @@
                 if (response.ok) {
                     window.location.href = '/';
                 } else {
+                    error.innerText = response.status === 429 ?
+                        'Trop de tentatives, réessaie dans une minute' : 'Identifiants incorrects';
                     error.style.display = 'block';
                 }
             } catch (err) {
