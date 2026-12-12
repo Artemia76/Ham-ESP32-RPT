@@ -26,6 +26,9 @@
 #include "app.hpp"
 #include "audio.hpp"
 #include "repeater.hpp"
+#include "streamer.hpp"
+#include "txguard.hpp"
+#include "usermanager.hpp"
 
 CApp* Application;
 
@@ -35,10 +38,15 @@ CApp* Application;
  */
 void setup(void)
 {
+  TxGuard::Init(); // Transmitter off before anything else
   delay(5000);
   Application = CApp::Create();
   CRepeater::Create();
-  CWebServer::Create();
+  CUserManager::Create();
+  CStreamer::Create();
+  CWebServer::Create()->Start();
+  CStreamer::Create()->Start();
+  TxGuard::Start();
 }
 
 /**

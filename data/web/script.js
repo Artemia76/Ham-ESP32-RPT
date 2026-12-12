@@ -1,173 +1,353 @@
 'use strict';
 
-var RepControl = document.getElementById('RepControl');
-var SqlValue = document.getElementById('SqlValue');
-var SqlControl = document.getElementById('SqlControl');
-var MagValue = document.getElementById('MagValue');
-var MagControl = document.getElementById('MagControl');
-var TOTValue = document.getElementById('TOTValue');
-var TOTControl = document.getElementById('TOTControl');
-var StartValue = document.getElementById('StartValue');
-var StartVolume = document.getElementById('StartVolume');
-var RBValue = document.getElementById('RBValue');
-var RBVolume = document.getElementById('RBVolume');
-var EndValue = document.getElementById('EndValue');
-var EndVolume = document.getElementById('EndVolume');
-var TestBtn = document.getElementById('TestBtn');
-var RstBtn = document.getElementById('RstBtn');
-window.onload = (event) => {
-	  SqlControl.addEventListener('input', function()
-    {
-      document.getElementById("SqlValue").innerHTML = SqlControl.value;
+let currentUserRole = '';
+let diagTimer = null;
+
+const TABS = ['dashboard', 'admin', 'system', 'account'];
+
+// Returns false if the dashboard cannot be used
+async function checkAuth() {
+    try {
+        const response = await fetch('/auth/status');
+        const data = await response.json();
+        if (!data.authenticated) {
+            window.location.href = '/login.html';
+            return false;
+        }
+        if (data.hostname) {
+            document.title = `Administration du relais ${data.hostname}`;
+            document.getElementById('hostName').textContent = data.hostname;
+        }
+        currentUserRole = data.role;
+        document.getElementById('userRole').innerText = `Connecté en tant que : ${data.username} (${currentUserRole})`;
+
+        if (data.mustChangePassword) {
+            document.getElementById('tabDashboard').classList.add('hidden');
+            document.getElementById('mustChange').classList.remove('hidden');
+            showTab('account');
+            return false;
+        }
+        if (currentUserRole === 'Administrateur') {
+            document.getElementById('tabAdmin').classList.remove('hidden');
+            document.getElementById('tabSystem').classList.remove('hidden');
+        }
+        return true;
+    } catch (err) {
+        console.error('Auth check failed', err);
+        return false;
+    }
+}
+
+function showTab(tab) {
+    TABS.forEach(name => {
+        const id = name.charAt(0).toUpperCase() + name.slice(1);
+        document.getElementById('tab' + id).classList.toggle('active', name === tab);
+        document.getElementById(name + 'Section').classList.toggle('hidden', name !== tab);
+    });
+
+    clearInterval(diagTimer);
+    if (tab === 'admin') loadUsers();
+    if (tab === 'system') {
+        loadDiag();
+        loadStream();
+        diagTimer = setInterval(loadDiag, 5000);
+    }
+}
+
+async function logout() {
+    await fetch('/auth/logout', { method: 'POST' });
+    window.location.href = '/login.html';
+}
+
+// Dashboard Logic
+function sendCommand(key, value) {
+    return fetch('/set', {
+        method: 'POST',
+        body: new URLSearchParams({ [key]: value })
+    });
+}
+
+function initDashboard() {
+    const RepControl = document.getElementById('RepControl');
+
+    // Sliders: element ids, /set command and matching key in the /get Config answer
+    const sliders = [
+        { control: 'SqlControl',  label: 'SqlValue',   command: 'Sql',      key: 'squelch' },
+        { control: 'MagControl',  label: 'MagValue',   command: 'Mag',      key: 'mag' },
+        { control: 'TOTControl',  label: 'TOTValue',   command: 'TOT',      key: 'tot' },
+        { control: 'StartVolume', label: 'StartValue', command: 'StartVol', key: 'StartVol' },
+        { control: 'RBVolume',    label: 'RBValue',    command: 'RBVol',    key: 'RBVol' },
+        { control: 'EndVolume',   label: 'EndValue',   command: 'EndVol',   key: 'EndVol' }
+    ].map(s => ({
+        ...s,
+        control: document.getElementById(s.control),
+        label: document.getElementById(s.label)
+    }));
+
+    sliders.forEach(s => {
+        s.control.oninput = () => { s.label.innerText = s.control.value; showToneThreshold(); };
+    });
+
+    // Initial state, commands are only enabled once it is known
+    fetch('/get', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'Config=All'
+    })
+    .then(r => r.json())
+    .then(data => {
+        RepControl.checked = data.state;
+        RepControl.onchange = () => sendCommand('Rep', RepControl.checked);
+
+        sliders.forEach(s => {
+            s.control.value = data[s.key];
+            s.label.innerText = data[s.key];
+            s.control.onchange = () => sendCommand(s.command, s.control.value);
+        });
+        showToneThreshold();
+
+        document.getElementById('TestBtn').onclick = () => sendCommand('Test', 'true');
+        document.getElementById('RstBtn').onclick = () => sendCommand('Restart', 'true');
+    });
+
+    // RSSI Polling
+    setInterval(() => {
+        if (document.getElementById('dashboardSection').classList.contains('hidden')) return;
+        fetch('/get', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: 'RSSI=Signal'
+        })
+        .then(r => {
+            if (!r.ok) throw new Error('RSSI: HTTP ' + r.status);
+            return r.text();
+        })
+        .then(val => {
+            const S = Number(val);
+            document.getElementById('RSSIValue').innerText = S <= 9 ? 'S ' + val : 'S 9+' + (S - 9) * 10;
+            document.getElementById('RSSIJauge').value = S;
+        })
+        .catch(err => console.error(err));
+    }, 2000);
+
+    pollTone();
+}
+
+// 1750 Hz tone
+function showToneThreshold() {
+    document.getElementById('ToneThreshold').style.left = document.getElementById('MagControl').value + '%';
+}
+
+function showTone(tone) {
+    const set = (id, text) => { document.getElementById(id).innerText = text; };
+    document.getElementById('ToneGauge').value = tone ? tone.level : 0;
+    set('ToneLevel', tone ? tone.level : '--');
+    set('TonePurity', tone ? tone.purity + ' %' : '--');
+    // Without any tone, the frequency is only the one of the noise
+    set('ToneFreq', tone && tone.purity >= 30 ? tone.freq + ' Hz' : '--');
+    set('ToneDetected', tone && tone.detected ? 'Détecté' : 'Non détecté');
+    document.getElementById('ToneDetected').classList.toggle('on', Boolean(tone && tone.detected));
+}
+
+// The next request only starts after the answer, not to pile them up on a slow link
+async function pollTone() {
+    if (!document.hidden && !document.getElementById('dashboardSection').classList.contains('hidden')) {
+        try {
+            const response = await fetch('/get', { method: 'POST', body: new URLSearchParams({ Tone: 'Signal' }) });
+            if (!response.ok) throw new Error('Tone: HTTP ' + response.status);
+            showTone(await response.json());
+        } catch (err) {
+            console.error(err);
+            showTone(null);
+        }
+    }
+    setTimeout(pollTone, 500);
+}
+
+// Admin Logic
+async function loadUsers() {
+    const response = await fetch('/admin/users');
+    if (response.ok) {
+        const users = await response.json();
+        const tbody = document.getElementById('userListBody');
+        tbody.innerHTML = '';
+        users.forEach(user => {
+            const row = tbody.insertRow();
+            row.insertCell().textContent = user.username;
+            row.insertCell().textContent = user.role;
+            const actions = row.insertCell();
+            if (user.username !== 'admin') {
+                const button = document.createElement('button');
+                button.className = 'btn-danger';
+                button.textContent = 'Supprimer';
+                button.onclick = () => deleteUser(user.username);
+                actions.appendChild(button);
+            }
+        });
+    }
+}
+
+async function addUser() {
+    const username = document.getElementById('newUsername').value;
+    const password = document.getElementById('newPassword').value;
+    const role = document.getElementById('newRole').value;
+
+    if (!username || password.length < 8) return alert('Nom requis, et mot de passe de 8 caractères minimum');
+
+    const formData = new FormData();
+    formData.append('username', username);
+    formData.append('password', password);
+    formData.append('role', role);
+
+    const response = await fetch('/admin/users/add', {
+        method: 'POST',
+        body: formData
+    });
+
+    if (response.ok) {
+        loadUsers();
+        document.getElementById('newUsername').value = '';
+        document.getElementById('newPassword').value = '';
+    } else {
+        alert('Erreur lors de l\'ajout');
+    }
+}
+
+async function deleteUser(username) {
+    if (!confirm(`Supprimer ${username} ?`)) return;
+    const formData = new FormData();
+    formData.append('username', username);
+    const response = await fetch('/admin/users/delete', {
+        method: 'POST',
+        body: formData
+    });
+    if (response.ok) loadUsers();
+    else alert('Suppression refusée');
+}
+
+async function exportConfig() {
+    const response = await fetch('/admin/config/export');
+    const data = await response.json();
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'users_config.json';
+    a.click();
+}
+
+async function importConfig(input) {
+    if (!input.files.length) return;
+    const file = input.files[0];
+    const text = await file.text();
+    
+    const formData = new FormData();
+    formData.append('config', text);
+    
+    const response = await fetch('/admin/config/import', {
+        method: 'POST',
+        body: formData
     });
     
-    MagControl.addEventListener('input', function()
-    {
-      document.getElementById('MagValue').innerHTML = MagControl.value;
-    });
-
-    TOTControl.addEventListener('input', function()
-    {
-      document.getElementById('TOTValue').innerHTML = TOTControl.value;
-    });
-
-    StartVolume.addEventListener('input', function()
-    {
-      document.getElementById('StartValue').innerHTML = StartVolume.value;
-    });
-
-    RBVolume.addEventListener('input', function()
-    {
-      document.getElementById('RBValue').innerHTML = RBVolume.value;
-    });
-
-    EndVolume.addEventListener('input', function()
-    {
-      document.getElementById('EndValue').innerHTML = EndVolume.value;
-    });
-
-  var xhttp = new XMLHttpRequest();
-  xhttp.open("POST","get", true);
-  xhttp.setRequestHeader('Content-type', 'application/x-www-form-urlencoded');
-  xhttp.onreadystatechange = function()
-  {
-    if(this.readyState == 4 && this.status == 200)
-    {
-      const json = JSON.parse(this.responseText);
-      RepControl.checked = json.state;
-      SqlControl.value = json.squelch;
-      SqlValue.innerHTML = json.squelch;
-      MagControl.value = json.mag;
-      MagValue.innerHTML = json.mag;
-      TOTControl.value = json.tot;
-      TOTValue.innerHTML = json.tot;
-      StartVolume.value = json.StartVol;
-      StartValue.innerHTML = json.StartVol;
-      RBVolume.Value = json.RBVol;
-      RBValue.innerHTML = json.RBVol;
-      EndVolume.value = json.EndVol;
-      EndValue.innerHTML = json.EndVol;
-
-      RepControl.addEventListener('change', function()
-        {
-          var xhttp = new XMLHttpRequest();
-          xhttp.open("POST", "set", true);
-          xhttp.setRequestHeader('Content-type', 'application/x-www-form-urlencoded');
-          xhttp.send("Rep=" + String(this.checked));
-        }
-      );
-			SqlControl.addEventListener('change', function()
-				{
-          var xhttp = new XMLHttpRequest();
-          xhttp.open("POST", "set", true);
-          xhttp.setRequestHeader('Content-type', 'application/x-www-form-urlencoded');
-          xhttp.send("Sql=" + String(this.value));
-				}
-			);
-      MagControl.addEventListener('change', function()
-        {
-          var xhttp = new XMLHttpRequest();
-          xhttp.open("POST", "set", true);
-          xhttp.setRequestHeader('Content-type', 'application/x-www-form-urlencoded');
-          xhttp.send("Mag=" + String(this.value));
-				}
-      );
-      TOTControl.addEventListener('change', function()
-        {
-          var xhttp = new XMLHttpRequest();
-          xhttp.open("POST", "set", true);
-          xhttp.setRequestHeader('Content-type', 'application/x-www-form-urlencoded');
-          xhttp.send("TOT=" + String(this.value));
-				}
-      );
-      StartVolume.addEventListener('change', function()
-        {
-          var xhttp = new XMLHttpRequest();
-          xhttp.open("POST", "set", true);
-          xhttp.setRequestHeader('Content-type', 'application/x-www-form-urlencoded');
-          xhttp.send("StartVol=" + String(this.value));
-				}
-      );
-      RBVolume.addEventListener('change', function()
-        {
-          var xhttp = new XMLHttpRequest();
-          xhttp.open("POST", "set", true);
-          xhttp.setRequestHeader('Content-type', 'application/x-www-form-urlencoded');
-          xhttp.send("RBVol=" + String(this.value));
-				}
-      );
-      EndVolume.addEventListener('change', function()
-        {
-					var xhttp = new XMLHttpRequest();
-					xhttp.open("POST", "set", true);
-					xhttp.setRequestHeader('Content-type', 'application/x-www-form-urlencoded');
-					xhttp.send("EndVol=" + String(this.value));
-				}
-      );
-      TestBtn.addEventListener('click', function()
-        {
-          var xhttp = new XMLHttpRequest();
-          xhttp.open("POST", "set", true);
-          xhttp.setRequestHeader('Content-type', 'application/x-www-form-urlencoded');
-          xhttp.send("Test=true");
-        }
-      );
-      RstBtn.addEventListener('click', function()
-        {
-          var xhttp = new XMLHttpRequest();
-          xhttp.open("POST", "set", true);
-          xhttp.setRequestHeader('Content-type', 'application/x-www-form-urlencoded');
-          xhttp.send("Restart=true");
-        }
-      );
-      setInterval(function getData()
-        {
-          var xhttp = new XMLHttpRequest();
-          xhttp.open("POST","get", true);
-          xhttp.setRequestHeader('Content-type', 'application/x-www-form-urlencoded');
-          xhttp.onreadystatechange = function()
-          {
-            if(xhttp.readyState == 4 && xhttp.status == 200)
-            {
-              var S = Number(xhttp.responseText);
-              if (S <= 9)
-              {
-                document.getElementById("RSSIValue").innerHTML = "S " + xhttp.responseText;
-              }
-              else
-              {
-                var plus = (S - 9) *10;
-                document.getElementById("RSSIValue").innerHTML = "S 9+" + plus.toString();
-              }
-							document.getElementById("RSSIJauge").value = xhttp.responseText;
-            }
-          };
-          xhttp.send("RSSI=Signal");
-        }, 2000
-      );
+    if (response.ok) {
+        alert('Configuration importée, reconnecte-toi');
+        window.location.href = '/login.html';
+    } else {
+        alert('Importation refusée : fichier invalide, aucun compte modifié');
     }
-  };
-  xhttp.send('Config=All');
+}
+
+// Account Logic
+async function changePassword(event) {
+    event.preventDefault();
+    const password = document.getElementById('changedPassword').value;
+    if (password !== document.getElementById('confirmPassword').value) {
+        return alert('La confirmation est différente du nouveau mot de passe');
+    }
+
+    const response = await fetch('/auth/password', {
+        method: 'POST',
+        body: new URLSearchParams({
+            current: document.getElementById('currentPassword').value,
+            password: password
+        })
+    });
+
+    if (response.ok) {
+        alert('Mot de passe changé, reconnecte-toi');
+        window.location.href = '/login.html';
+    } else if (response.status === 429) {
+        alert('Trop de tentatives, réessaie dans une minute');
+    } else {
+        alert(response.status === 403 ? 'Mot de passe actuel incorrect' : 'Mot de passe refusé');
+    }
+}
+
+// System Logic
+const RESET_REASONS = ['Inconnue', 'Mise sous tension', 'Externe', 'Logiciel', 'Plantage', 'Watchdog (interruption)',
+    'Watchdog (tâche)', 'Watchdog', 'Réveil', 'Baisse de tension'];
+
+const STREAM_STATES = {
+    disabled: 'désactivée', connecting: 'connexion en cours', connected: 'connectée',
+    unreachable: 'relais injoignable', refused: 'refusée par le relais (jeton ?)'
 };
 
+async function loadStream() {
+    const response = await fetch('/admin/stream');
+    if (!response.ok) return;
+    const config = await response.json();
+    document.getElementById('streamEnabled').checked = config.enabled;
+    document.getElementById('streamHost').value = config.host;
+    document.getElementById('streamPort').value = config.port;
+    document.getElementById('streamToken').value = '';
+    document.getElementById('streamToken').placeholder = config.hasToken ?
+        'Jeton enregistré (vide : inchangé)' : 'Jeton (16 caractères min.)';
+}
 
+async function saveStream(event) {
+    event.preventDefault();
+    const response = await fetch('/admin/stream', {
+        method: 'POST',
+        body: new URLSearchParams({
+            enabled: document.getElementById('streamEnabled').checked,
+            host: document.getElementById('streamHost').value.trim(),
+            port: document.getElementById('streamPort').value,
+            token: document.getElementById('streamToken').value
+        })
+    });
+    if (!response.ok) return alert('Réglages refusés : adresse et jeton (16 caractères minimum) requis');
+    loadStream();
+    loadDiag();
+}
+
+async function loadDiag() {
+    const response = await fetch('/admin/diag');
+    if (!response.ok) return;
+    const diag = await response.json();
+    const hours = Math.floor(diag.uptime / 3600);
+    const rows = [
+        ['Version', diag.version],
+        ['En service depuis', `${hours} h ${Math.floor(diag.uptime % 3600 / 60)} min`],
+        ['Dernier redémarrage', RESET_REASONS[diag.reset] || `Code ${diag.reset}`],
+        ['Durée max. de boucle (5 s)', `${diag.maxLoop} ms`],
+        ['Mémoire interne libre / minimum', `${Math.round(diag.freeHeap / 1024)} / ${Math.round(diag.minHeap / 1024)} Ko`],
+        ['Mesure RSSI (INA219)', diag.rssiOk ? 'OK' : 'ABSENTE'],
+        ['Coupures de sécurité PTT', diag.txTrips],
+        ['Signal Wi-Fi', `${diag.wifi} dBm`],
+        ['Blocs audio perdus par la diffusion', diag.stream.dropped]
+    ];
+    document.getElementById('streamState').textContent = STREAM_STATES[diag.stream.state] || diag.stream.state;
+    const body = document.getElementById('diagBody');
+    body.innerHTML = '';
+    rows.forEach(([name, value]) => {
+        const row = body.insertRow();
+        row.insertCell().textContent = name;
+        row.insertCell().textContent = value;
+    });
+}
+
+window.onload = async () => {
+    document.getElementById('passwordForm').onsubmit = changePassword;
+    document.getElementById('streamForm').onsubmit = saveStream;
+    if (await checkAuth()) initDashboard();
+};

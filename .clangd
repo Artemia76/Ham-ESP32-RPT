@@ -1,0 +1,19 @@
+CompileFlags:
+  BuiltinHeaders: QueryDriver
+  Remove:
+    - "-mlongcalls"
+    - "-mdisable-hardware-atomics"
+    - "-fstrict-volatile-bitfields"
+    - "-fno-tree-switch-conversion"
+    - "-fno-jump-tables"
+Diagnostics:
+  Suppress: [pp_expects_filename, unused-includes, drv_unknown_argument]
+---
+If:
+  PathMatch: .*\.ino
+CompileFlags:
+  Add:
+    - "-x"
+    - "c++"
+    - "-include"
+    - "Arduino.h"

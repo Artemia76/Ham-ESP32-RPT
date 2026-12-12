@@ -67,9 +67,11 @@ virtual String onGet(const String& pCommand, const String& pData)=0;
     /**
      * @brief Process POST HTTP "Set" CommandEvent Callback
      * 
-     * @param pCommand // #define DEBUG
+     * @param pCommand 
+     * @param pData 
+     * @return false if the command is unknown or its value is not valid
      */
-virtual void onSet(const String& pCommand, const String& pData)=0;
+virtual bool onSet(const String& pCommand, const String& pData)=0;
 
 private:
     /**

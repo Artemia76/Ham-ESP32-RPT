@@ -1,127 +1,238 @@
 <!DOCTYPE html>
 <html lang="fr">
-	<head>
-		<title>Administration du relais F5ZEV</title>
-		<meta name="viewport" content="width=device-width, initial-scale=1">
-		<meta charset="UTF-8">
-		<link rel="stylesheet" type="text/css" href="w3.css">
-		<link rel="stylesheet" type="text/css" href="custom.css">
-		<script src="script.js" defer></script>
-	</head>
-	<body>
-		<div class="header-container">
-			<div class="header-title">
-				<h1>F5ZEV-SHTSF</h1>
-				<p>ADMIN SETTINGS</p>
-			</div>
-			<div class="header-buttons">
-				<button class="green-button" id="TestBtn" type="button">Test</button>
-				<button class="red-button" id="RstBtn" type="button">Restart</button>
-			</div>
-		</div>
-		<div class="main-content">
-		<div class="w3-container w3-card-4 w3-grey">
-			<div class="w3-row-padding">
-				<div class="w3-half">
-					<h2>Service Mode</h2>
-				</div>
-				<div class="w3-half">
-					<h2>
-						<label class="switch">
-							<input id="RepControl" type="checkbox">
-							<span class="slider round"></span>
-						</label>
-					</h2>
-				</div>
-			</div>
-		</div>
-		<div class="w3-container w3-card-4 w3-grey">
-			<div class="w3-row-padding">
-				<div class="w3-third">
-					<h2>RSSI Level</h2>
-				</div>
-				<div class="w3-twothird">
-					<label id="RSSIValue">0 dBm</label>
-					<div class="meter-container">
-						<meter id="RSSIJauge" value="1" min="1" max="13"></meter>
-						<div class="meterline"></div>
-						<!-- Ligne verticale fixée -->
-					</div>
-				</div>
-			</div>
-		</div>
-		<div class="w3-container w3-card-4 w3-grey">
-			<div class="w3-row-padding">
-				<div class="w3-third">
-					<h2>Squelch Level</h2>
-				</div>
-				<div class="w3-twothird">
-					<input type="range" min="1" max="13" value="9" class="slider2" id="SqlControl">
-					<p>Value:
-						<span id="SqlValue"></span></p>
-				</div>
-			</div>
-		</div>
-		<div class="w3-container w3-card-4 w3-grey">
-			<div class="w3-row-padding">
-				<div class="w3-third">
-					<h2>1750Hz Level</h2>
-				</div>
-				<div class="w3-twothird">
-					<input type="range" min="0" max="100" value="30" class="slider2" id="MagControl">
-					<p>Value:
-						<span id="MagValue"></span></p>
-				</div>
-			</div>
-		</div>
-    	<div class="w3-container w3-card-4 w3-grey">
-			<div class="w3-row-padding">
-				<div class="w3-third">
-					<h2>Timeout Timer (TOT)</h2>
-				</div>
-				<div class="w3-twothird">
-					<input type="range" min="0" max="600" value="180" class="slider2" id="TOTControl">
-					<p>Value:
-						<span id="TOTValue"></span></p>
-				</div>
-			</div>
-		</div>
-		<div class="w3-container w3-card-4 w3-grey">
-			<div class="w3-row-padding">
-				<div class="w3-third">
-					<h2>Start Announce Volume Level</h2>
-				</div>
-				<div class="w3-twothird">
-					<input type="range" min="0" max="100" value="80" class="slider2" id="StartVolume">
-					<p>Value:
-						<span id="StartValue"></span></p>
-				</div>
-			</div>
-		</div>
-		<div class="w3-container w3-card-4 w3-grey">
-			<div class="w3-row-padding">
-				<div class="w3-third">
-					<h2>Roger Beep Volume Level</h2>
-				</div>
-				<div class="w3-twothird">
-					<input type="range" min="0" max="100" value="80" class="slider2" id="RBVolume">
-					<p>Value:
-						<span id="RBValue"></span></p>
-				</div>
-			</div>
-		</div>
-		<div class="w3-container w3-card-4 w3-grey">
-			<div class="w3-row-padding">
-				<div class="w3-third">
-					<h2>End Announce Volume Level</h2>
-				</div>
-				<div class="w3-twothird">
-					<input type="range" min="0" max="100" value="80" class="slider2" id="EndVolume">
-					<p>Value:
-						<span id="EndValue"></span></p>
-				</div>
-			</div>
-		</div>
-		</div>
-	</body>
+<head>
+    <title>Administration du relais</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" charset="UTF-8">
+    <link rel="stylesheet" type="text/css" href="w3.css">
+    <link rel="stylesheet" type="text/css" href="custom.css">
+    <style>
+        :root {
+            --primary: #ff9800; /* w3-orange */
+            --card-bg: #9e9e9e; /* w3-grey */
+        }
+        body { background-color: white; color: black; font-family: Verdana, sans-serif; margin: 0; }
+        .header { background: var(--primary); color: black; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
+        .nav-tabs { display: flex; gap: 1rem; padding: 1rem 2rem; background: #f1f1f1; border-bottom: 1px solid #ccc; }
+        .nav-tab { cursor: pointer; padding: 0.5rem 1rem; border-radius: 0.5rem; transition: background 0.2s; color: #444; }
+        .nav-tab.active { background: var(--primary); color: black; }
+        .container { padding: 2rem; max-width: 1200px; margin: 0 auto; }
+        .card { background: var(--card-bg); border-radius: 1rem; padding: 1.5rem; margin-bottom: 1.5rem; box-shadow: 0 4px 10px 0 rgba(0,0,0,0.2), 0 4px 20px 0 rgba(0,0,0,0.19); }
+        .hidden { display: none; }
+        .user-table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+        .user-table th, .user-table td { padding: 0.75rem; text-align: left; border-bottom: 1px solid rgba(0,0,0,0.3); }
+        .btn-logout { background: #444; color: white; border: none; padding: 0.5rem 1rem; border-radius: 0.5rem; cursor: pointer; }
+        .btn-action { background: green; color: white; border: none; padding: 0.5rem 1rem; border-radius: 0.5rem; cursor: pointer; }
+        .btn-danger { background: red; color: white; border: none; padding: 0.5rem 1rem; border-radius: 0.5rem; cursor: pointer; }
+        input, select { background: white; border: 1px solid #666; color: black; padding: 0.5rem; border-radius: 0.25rem; }
+    </style>
+    <script type="text/javascript" src="ota.js" defer></script>
+    <script type="text/javascript" src="script.js" defer></script>
+</head>
+<body>
+    <header class="header">
+        <div>
+            <h1 style="margin:0; font-size: 1.5rem;"><span id="hostName">HAM-ESP32-RPT</span> - SHTSF</h1>
+            <span id="userRole" style="font-size: 0.8rem; font-weight: bold;">Chargement...</span>
+        </div>
+        <div>
+            <button class="green-button" id="TestBtn" type="button">Test</button>
+            <button class="red-button" id="RstBtn" type="button">Redémarrer</button>
+            <button class="btn-logout" onclick="logout()">Déconnexion</button>
+        </div>
+    </header>
+
+    <div class="nav-tabs">
+        <div id="tabDashboard" class="nav-tab active" onclick="showTab('dashboard')">Tableau de bord</div>
+        <div id="tabAdmin" class="nav-tab hidden" onclick="showTab('admin')">Gestion Utilisateurs</div>
+        <div id="tabSystem" class="nav-tab hidden" onclick="showTab('system')">Système</div>
+        <div id="tabAccount" class="nav-tab" onclick="showTab('account')">Mon compte</div>
+    </div>
+
+    <div id="dashboardSection" class="container">
+        <div class="card">
+            <div class="w3-row-padding">
+                <div class="w3-third"><h2>MODE SERVICE</h2></div>
+                <div class="w3-twothird">
+                    <h2><label class="switch">
+                        <input id="RepControl" type="checkbox">
+                        <span class="slider round"></span>
+                    </label></h2>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="w3-row-padding">
+                <div class="w3-third"><h2>NIVEAU RSSI</h2></div>
+                <div class="w3-twothird">
+                    <label id="RSSIValue">S 0</label>
+                    <div class="meter-container">
+                        <meter id="RSSIJauge" value="1" min="1" max="13"></meter>
+                        <div class="meterline"></div>
+                        <!-- Ligne verticale fixée -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="w3-row-padding">
+                <div class="w3-third"><h2>SQUELCH</h2></div>
+                <div class="w3-twothird">
+                    <input type="range" min="1" max="13" value="9" class="slider2" id="SqlControl" style="width: 100%;">
+                    <p>Valeur : <span id="SqlValue">9</span></p>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="w3-row-padding">
+                <div class="w3-third"><h2>NIVEAU 1750 Hz</h2></div>
+                <div class="w3-twothird">
+                    <input type="range" min="0" max="100" value="30" class="slider2" id="MagControl" style="width: 100%;">
+                    <p>Seuil : <span id="MagValue">30</span></p>
+                    <div class="meter-container">
+                        <meter id="ToneGauge" class="tone-gauge" value="0" min="0" max="100"></meter>
+                        <div class="meterline" id="ToneThreshold" style="left: 30%;"></div>
+                    </div>
+                    <p>
+                        Niveau : <span id="ToneLevel">--</span> |
+                        Fréquence : <span id="ToneFreq">--</span> |
+                        Pureté : <span id="TonePurity">--</span>
+                        <span id="ToneDetected" class="tone-badge">Non détecté</span>
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="w3-row-padding">
+                <div class="w3-third"><h2>ANTI-BAVARD (TOT, en secondes)</h2></div>
+                <div class="w3-twothird">
+                    <input type="range" min="30" max="600" value="180" class="slider2" id="TOTControl" style="width: 100%;">
+                    <p>Valeur : <span id="TOTValue">180</span></p>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="w3-row-padding">
+                <div class="w3-third"><h2>VOLUME ANNONCE DE DÉBUT</h2></div>
+                <div class="w3-twothird">
+                    <input type="range" min="0" max="100" value="80" class="slider2" id="StartVolume" style="width: 100%;">
+                    <p>Valeur : <span id="StartValue">80</span></p>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="w3-row-padding">
+                <div class="w3-third"><h2>VOLUME ROGER BEEP</h2></div>
+                <div class="w3-twothird">
+                    <input type="range" min="0" max="100" value="80" class="slider2" id="RBVolume" style="width: 100%;">
+                    <p>Valeur : <span id="RBValue">80</span></p>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="w3-row-padding">
+                <div class="w3-third"><h2>VOLUME ANNONCE DE FIN</h2></div>
+                <div class="w3-twothird">
+                    <input type="range" min="0" max="100" value="80" class="slider2" id="EndVolume" style="width: 100%;">
+                    <p>Valeur : <span id="EndValue">80</span></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="adminSection" class="container hidden">
+        <div class="card">
+            <h3>Ajouter un utilisateur</h3>
+            <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+                <input type="text" id="newUsername" placeholder="Nom d'utilisateur">
+                <input type="password" id="newPassword" placeholder="Mot de passe (8 caractères min.)">
+                <select id="newRole">
+                    <option value="Utilisateur">Utilisateur</option>
+                    <option value="Modérateur">Modérateur</option>
+                    <option value="Administrateur">Administrateur</option>
+                </select>
+                <button class="btn-action" onclick="addUser()">Ajouter</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>Utilisateurs existants</h3>
+            <table class="user-table">
+                <thead>
+                    <tr><th>Nom</th><th>Rôle</th><th>Actions</th></tr>
+                </thead>
+                <tbody id="userListBody"></tbody>
+            </table>
+        </div>
+
+        <div class="card">
+            <h3>Configuration (Export/Import)</h3>
+            <div style="display: flex; gap: 1rem;">
+                <button class="btn-action" onclick="exportConfig()">Exporter la config</button>
+                <button class="btn-action" onclick="document.getElementById('importFile').click()">Importer la config</button>
+                <input type="file" id="importFile" class="hidden" onchange="importConfig(this)">
+            </div>
+        </div>
+    </div>
+
+    <div id="systemSection" class="container hidden">
+        <div class="card">
+            <h3>Diagnostic</h3>
+            <table class="user-table">
+                <tbody id="diagBody"></tbody>
+            </table>
+        </div>
+
+        <div class="card">
+            <h3>Diffusion audio</h3>
+            <p>Envoi des émissions au relais, qui les diffuse au public. État : <b id="streamState"></b></p>
+            <form id="streamForm" style="display: flex; gap: 1rem; flex-wrap: wrap; align-items: center;">
+                <label><input type="checkbox" id="streamEnabled"> Activer</label>
+                <input type="text" id="streamHost" placeholder="Adresse du relais" maxlength="64">
+                <input type="number" id="streamPort" placeholder="Port" min="1" max="65535" required>
+                <input type="password" id="streamToken" placeholder="Jeton (16 caractères min.)" minlength="16" maxlength="64" autocomplete="off">
+                <button class="btn-action" type="submit">Enregistrer</button>
+            </form>
+        </div>
+
+        <div class="card">
+            <h3>Mise à jour</h3>
+            <p>Le répéteur est arrêté pendant l'opération, puis redémarré. Comptes et réglages sont conservés.</p>
+            <table class="user-table">
+                <tr>
+                    <td>Firmware (firmware.bin)</td>
+                    <td><input type="file" id="firmwareFile" accept=".bin"></td>
+                    <td><button class="btn-action ota-button" onclick="sendUpdate('firmware')">Envoyer</button></td>
+                </tr>
+                <tr>
+                    <td>Fichiers web et annonces (littlefs.bin)</td>
+                    <td><input type="file" id="filesFile" accept=".bin"></td>
+                    <td><button class="btn-action ota-button" onclick="sendUpdate('files')">Envoyer</button></td>
+                </tr>
+            </table>
+            <progress id="otaProgress" max="100" value="0" style="width: 100%; margin-top: 1rem;"></progress>
+            <p id="otaStatus"></p>
+        </div>
+    </div>
+
+    <div id="accountSection" class="container hidden">
+        <div class="card">
+            <h3>Changer mon mot de passe</h3>
+            <p id="mustChange" class="hidden"><b>Le mot de passe par défaut est actif : change-le pour accéder au reste de l'interface.</b></p>
+            <form id="passwordForm" style="display: flex; gap: 1rem; flex-wrap: wrap;">
+                <input type="password" id="currentPassword" placeholder="Mot de passe actuel" autocomplete="current-password" required>
+                <input type="password" id="changedPassword" placeholder="Nouveau (8 caractères minimum)" autocomplete="new-password" minlength="8" required>
+                <input type="password" id="confirmPassword" placeholder="Confirmation" autocomplete="new-password" minlength="8" required>
+                <button class="btn-action" type="submit">Changer</button>
+            </form>
+        </div>
+    </div>
+
+</body>
 </html>

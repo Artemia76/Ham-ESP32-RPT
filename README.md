@@ -153,11 +153,34 @@ _Below is an example of how you can instruct your audience on installing and set
    ```
    #define WIFI_SSID "My SSID"
    #define WIFI_PASSWORD "MyVerySecretPassword"
+   #define WIFI_HOSTNAME "ham-esp32-rpt"
    ```
+   The web interface is then available at `http://<WIFI_HOSTNAME>.local` on the local network (mDNS)
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 
+
+### Update through the web interface
+
+The first installation is done with USB, firmware **and** filesystem image (`Upload` and `Upload Filesystem Image` in PlatformIO).
+The next ones can be done from the web interface, `Système` tab, with an administrator account:
+
+* `firmware.bin` and `littlefs.bin` are in `.pio/build/esp32-s3-devkitc-1/` after `Build` and `Build Filesystem Image`
+* The repeater is stopped during the update and restarts by itself. It is refused while transmitting
+* A new firmware is confirmed once audio, WiFi and web server work. Otherwise the previous one comes back within 5 minutes
+* If the web files are lost, the recovery page `http://<address>/recovery` is still available
+
+The default account is `admin` / `admin`, its password must be changed at the first connection. The web interface uses plain
+HTTP: keep it on a local network or behind a VPN, never open it to the Internet.
+
+### Public audio streaming
+
+See [relay/README.md](relay/README.md).
+
+### Tests
+
+`test/host/run.sh` runs the hardware independent tests on a PC.
 
 <!-- USAGE EXAMPLES -->
 ## Usage
