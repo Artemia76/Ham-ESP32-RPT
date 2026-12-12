@@ -65,8 +65,6 @@ CWebServer::CWebServer () :
 
     // Setup Wifi (the host name is only read when the station interface starts)
     WiFi.setHostname(WIFI_HOSTNAME);
-    WiFi.disconnect(true);
-    delay (1000);
 
     // Handlers capture this: CWebServer::Create() must not be called from another
     // task before the constructor has returned
