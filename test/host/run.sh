@@ -1,0 +1,11 @@
+#!/bin/sh
+# Run the hardware independent tests on a PC: test/host/run.sh <ArduinoJson folder>
+# Needs g++ and the OpenSSL headers. PlatformIO puts ArduinoJson in .pio/libdeps/*/ArduinoJson
+set -e
+cd "$(dirname "$0")"
+json=${1:-$(ls -d ../../.pio/libdeps/*/ArduinoJson | head -1)}
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+flags="-std=gnu++20 -Wall -Wno-deprecated-declarations -Wno-delete-non-virtual-dtor -fsanitize=address,undefined -DARDUINOJSON_ENABLE_ARDUINO_STRING=1 -I. -Istub -I../../include -I$json/src"
+g++ $flags test_setting.cpp -o "$out/setting" && "$out/setting"
+g++ $flags test_users.cpp ../../src/usermanager.cpp stub/stub.cpp -lcrypto -o "$out/users" && "$out/users"

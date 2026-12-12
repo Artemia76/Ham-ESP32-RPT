@@ -34,6 +34,7 @@
 #include "webserverevent.hpp"
 #include "log.hpp"
 #include "singleton.hpp"
+#include "usermanager.hpp"
 
 
 /**
@@ -136,6 +137,18 @@ private:
     void OnTimer1S ();
     void OnTimer30S ();
     static String GetToken(AsyncWebServerRequest *request);
+
+    /// Value of a POST parameter, empty if missing
+    static String Param(AsyncWebServerRequest *request, const char* pName);
+    static void SendJson(AsyncWebServerRequest *request, const JsonDocument& pJson, int pCode = 200);
+    static void SendStatus(AsyncWebServerRequest *request, int pCode, const char* pError);
+
+    /**
+     * @brief Check the session and its role, answers the request if refused
+     */
+    static bool Require(AsyncWebServerRequest *request, UserRole pRole);
+
+    AsyncRateLimitMiddleware _loginLimit;
 };
 
 #endif //WEBSERVER_HPP

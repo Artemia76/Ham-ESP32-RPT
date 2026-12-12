@@ -24,10 +24,19 @@
 #include <algorithm>
 #include <LittleFS.h>
 #include <AsyncTCP.h>
+#include <ArduinoJson.h>
+#include <esp_heap_caps.h>
+#include <esp_timer.h>
 
 #include "webserver.hpp"
 #include "env.hpp"
 #include "usermanager.hpp"
+#include "repeater.hpp"
+#include "txguard.hpp"
+
+#ifndef FW_VERSION
+#define FW_VERSION "unknown"
+#endif
 
 CWebServer::CWebServer () :
     _server (80),
@@ -77,142 +86,126 @@ CWebServer::CWebServer () :
 
     _server.on("/", HTTP_GET, [](AsyncWebServerRequest *request)
     {
-        String token = "";
-        if (request->hasHeader("Cookie")) {
-            String cookie = request->header("Cookie");
-            int start = cookie.indexOf("session=");
-            if (start != -1) {
-                token = cookie.substring(start + 8);
-                int end = token.indexOf(';');
-                if (end != -1) token = token.substring(0, end);
-            }
-        }
-
-        UserRole role;
-        if (!CUserManager::Create()->validateSession(token, role)) {
+        SessionInfo session;
+        if (!CUserManager::Create()->validateSession(GetToken(request), session))
+        {
             request->redirect("/login.html");
             return;
         }
         request->send(LittleFS, "/web/index.html", "text/html");
     });
 
-    _server.on("/auth/login", HTTP_POST, [](AsyncWebServerRequest *request) {
-        String username = "";
-        String password = "";
-        if (request->hasParam("username", true)) username = request->getParam("username", true)->value();
-        if (request->hasParam("password", true)) password = request->getParam("password", true)->value();
+    // Slow down password guessing
+    _loginLimit.setMaxRequests(10);
+    _loginLimit.setWindowSize(60);
 
+    _server.on("/auth/login", HTTP_POST, [](AsyncWebServerRequest *request)
+    {
         String token;
-        if (CUserManager::Create()->authenticate(username, password, token)) {
+        if (CUserManager::Create()->authenticate(Param(request, "username"), Param(request, "password"), token))
+        {
             AsyncWebServerResponse *response = request->beginResponse(200, "application/json", "{\"status\":\"ok\"}");
-            response->addHeader("Set-Cookie", "session=" + token + "; Path=/; HttpOnly");
+            response->addHeader("Set-Cookie", "session=" + token + "; Path=/; HttpOnly; SameSite=Strict");
             request->send(response);
-        } else {
-            request->send(401, "application/json", "{\"status\":\"error\",\"message\":\"Unauthorized\"}");
         }
-    });
+        else
+        {
+            SendStatus(request, 401, "Unauthorized");
+        }
+    }).addMiddleware(&_loginLimit);
 
-    _server.on("/auth/logout", HTTP_POST, [](AsyncWebServerRequest *request) {
-        if (request->hasHeader("Cookie")) {
-            String cookie = request->header("Cookie");
-            int start = cookie.indexOf("session=");
-            if (start != -1) {
-                String token = cookie.substring(start + 8);
-                int end = token.indexOf(';');
-                if (end != -1) token = token.substring(0, end);
-                CUserManager::Create()->logout(token);
-            }
-        }
+    _server.on("/auth/logout", HTTP_POST, [](AsyncWebServerRequest *request)
+    {
+        CUserManager::Create()->logout(GetToken(request));
         AsyncWebServerResponse *response = request->beginResponse(200, "application/json", "{\"status\":\"ok\"}");
         response->addHeader("Set-Cookie", "session=; Path=/; Max-Age=0");
         request->send(response);
     });
 
-    _server.on("/auth/status", HTTP_GET, [](AsyncWebServerRequest *request) {
-        String token = "";
-        if (request->hasHeader("Cookie")) {
-            String cookie = request->header("Cookie");
-            int start = cookie.indexOf("session=");
-            if (start != -1) {
-                token = cookie.substring(start + 8);
-                int end = token.indexOf(';');
-                if (end != -1) token = token.substring(0, end);
-            }
+    _server.on("/auth/status", HTTP_GET, [](AsyncWebServerRequest *request)
+    {
+        JsonDocument json;
+        SessionInfo session;
+        json["authenticated"] = CUserManager::Create()->validateSession(GetToken(request), session);
+        if (json["authenticated"])
+        {
+            json["username"] = session.username;
+            json["role"] = CUserManager::Create()->roleToString(session.role);
+            json["mustChangePassword"] = session.mustChangePassword;
+            json["version"] = FW_VERSION;
         }
-        UserRole role;
-        if (CUserManager::Create()->validateSession(token, role)) {
-            request->send(200, "application/json", "{\"authenticated\":true,\"role\":\"" + CUserManager::Create()->roleToString(role) + "\"}");
-        } else {
-            request->send(200, "application/json", "{\"authenticated\":false}");
-        }
+        SendJson(request, json);
     });
 
-    _server.on("/admin/users", HTTP_GET, [](AsyncWebServerRequest *request) {
-        UserRole role;
-        if (!CUserManager::Create()->validateSession(CWebServer::GetToken(request), role) || role != UserRole::ADMINISTRATOR) {
-            request->send(403, "application/json", "{\"error\":\"Forbidden\"}");
+    // Change its own password, the only thing allowed with the default one
+    _server.on("/auth/password", HTTP_POST, [](AsyncWebServerRequest *request)
+    {
+        SessionInfo session;
+        CUserManager* users = CUserManager::Create();
+        if (!users->validateSession(GetToken(request), session))
+        {
+            SendStatus(request, 401, "Unauthorized");
             return;
         }
+        if (!users->checkPassword(session.username, Param(request, "current")))
+        {
+            SendStatus(request, 403, "Wrong password");
+            return;
+        }
+        bool ok = users->updateUserPassword(session.username, Param(request, "password"));
+        SendStatus(request, ok ? 200 : 400, "Password refused");
+    }).addMiddleware(&_loginLimit);
+
+    _server.on("/admin/users/add", HTTP_POST, [](AsyncWebServerRequest *request)
+    {
+        if (!Require(request, UserRole::ADMINISTRATOR)) return;
+        CUserManager* users = CUserManager::Create();
+        bool ok = users->addUser(Param(request, "username"), Param(request, "password"),
+            users->stringToRole(Param(request, "role")));
+        SendStatus(request, ok ? 200 : 400, "User refused");
+    });
+
+    _server.on("/admin/users/delete", HTTP_POST, [](AsyncWebServerRequest *request)
+    {
+        if (!Require(request, UserRole::ADMINISTRATOR)) return;
+        bool ok = CUserManager::Create()->removeUser(Param(request, "username"));
+        SendStatus(request, ok ? 200 : 400, "User not removed");
+    });
+
+    _server.on("/admin/users", HTTP_GET, [](AsyncWebServerRequest *request)
+    {
+        if (!Require(request, UserRole::ADMINISTRATOR)) return;
         request->send(200, "application/json", CUserManager::Create()->getUsersJson());
     });
 
-    _server.on("/admin/users/add", HTTP_POST, [](AsyncWebServerRequest *request) {
-        UserRole role;
-        if (!CUserManager::Create()->validateSession(CWebServer::GetToken(request), role) || role != UserRole::ADMINISTRATOR) {
-            request->send(403, "application/json", "{\"error\":\"Forbidden\"}");
-            return;
-        }
-        String username = request->getParam("username", true)->value();
-        String password = request->getParam("password", true)->value();
-        String roleStr = request->getParam("role", true)->value();
-        UserRole targetRole = CUserManager::Create()->stringToRole(roleStr);
-        
-        if (CUserManager::Create()->addUser(username, password, targetRole)) {
-            request->send(200, "application/json", "{\"status\":\"ok\"}");
-        } else {
-            request->send(400, "application/json", "{\"status\":\"error\"}");
-        }
-    });
-
-    _server.on("/admin/users/delete", HTTP_POST, [](AsyncWebServerRequest *request) {
-        UserRole role;
-        if (!CUserManager::Create()->validateSession(CWebServer::GetToken(request), role) || role != UserRole::ADMINISTRATOR) {
-            request->send(403, "application/json", "{\"error\":\"Forbidden\"}");
-            return;
-        }
-        String username = request->getParam("username", true)->value();
-        if (CUserManager::Create()->removeUser(username)) {
-            request->send(200, "application/json", "{\"status\":\"ok\"}");
-        } else {
-            request->send(400, "application/json", "{\"status\":\"error\"}");
-        }
-    });
-
-    _server.on("/admin/config/export", HTTP_GET, [](AsyncWebServerRequest *request) {
-        UserRole role;
-        if (!CUserManager::Create()->validateSession(CWebServer::GetToken(request), role) || role != UserRole::ADMINISTRATOR) {
-            request->send(403, "application/json", "{\"error\":\"Forbidden\"}");
-            return;
-        }
+    _server.on("/admin/config/export", HTTP_GET, [](AsyncWebServerRequest *request)
+    {
+        if (!Require(request, UserRole::ADMINISTRATOR)) return;
         request->send(200, "application/json", CUserManager::Create()->exportConfig());
     });
 
-    _server.on("/admin/config/import", HTTP_POST, [](AsyncWebServerRequest *request) {
-        UserRole role;
-        if (!CUserManager::Create()->validateSession(CWebServer::GetToken(request), role) || role != UserRole::ADMINISTRATOR) {
-            request->send(403, "application/json", "{\"error\":\"Forbidden\"}");
-            return;
-        }
-        if (request->hasParam("config", true)) {
-            String config = request->getParam("config", true)->value();
-            if (CUserManager::Create()->importConfig(config)) {
-                request->send(200, "application/json", "{\"status\":\"ok\"}");
-            } else {
-                request->send(400, "application/json", "{\"status\":\"error\"}");
-            }
-        }
+    _server.on("/admin/config/import", HTTP_POST, [](AsyncWebServerRequest *request)
+    {
+        if (!Require(request, UserRole::ADMINISTRATOR)) return;
+        bool ok = CUserManager::Create()->importConfig(Param(request, "config"));
+        SendStatus(request, ok ? 200 : 400, "Invalid configuration");
     });
 
+    _server.on("/admin/diag", HTTP_GET, [](AsyncWebServerRequest *request)
+    {
+        if (!Require(request, UserRole::ADMINISTRATOR)) return;
+        JsonDocument json;
+        json["version"] = FW_VERSION;
+        json["uptime"] = (uint32_t)(esp_timer_get_time() / 1000000);
+        json["reset"] = (int)esp_reset_reason();
+        json["maxLoop"] = CApp::Create()->TakeMaxLoop();
+        json["freeHeap"] = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+        json["minHeap"] = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
+        json["rssiOk"] = CRepeater::Create()->IsRssiOk();
+        json["txTrips"] = TxGuard::TripCount();
+        json["wifi"] = WiFi.RSSI();
+        SendJson(request, json);
+    });
 
     _server.on("/w3.css",HTTP_GET, [](AsyncWebServerRequest *request)
     {
@@ -231,12 +224,12 @@ CWebServer::CWebServer () :
 
     _server.on("/get",HTTP_POST, [this](AsyncWebServerRequest *request)
     {
-        UserRole role;
-        if (!CUserManager::Create()->validateSession(CWebServer::GetToken(request), role)) {
-            request->send(401);
+        if (!Require(request, UserRole::USER)) return;
+        if (request->params() < 1)
+        {
+            request->send(400);
             return;
         }
-        if (request->params() < 1) return;
         String Key = request->getParam(0)->name();
         String Param = request->getParam(0)->value();
         _log->Message ("Received get Key = " + Key + " : Value = " + Param, CLog::DEBUG);
@@ -257,12 +250,12 @@ CWebServer::CWebServer () :
 
     _server.on("/set",HTTP_POST, [this](AsyncWebServerRequest *request)
     {
-        UserRole role;
-        if (!CUserManager::Create()->validateSession(CWebServer::GetToken(request), role) || role < UserRole::MODERATOR) {
-            request->send(403);
+        if (!Require(request, UserRole::MODERATOR)) return;
+        if (request->params() < 1)
+        {
+            request->send(400);
             return;
         }
-        if (request->params() < 1) return;
         String Key = request->getParam(0)->name();
         String Param = request->getParam(0)->value();
         _log->Message ("Received set Key = " + Key + " : Value = " + Param, CLog::DEBUG);
@@ -379,4 +372,54 @@ String CWebServer::GetToken(AsyncWebServerRequest *request)
         }
     }
     return "";
+}
+
+/*****************************************************************************/
+
+String CWebServer::Param(AsyncWebServerRequest *request, const char* pName)
+{
+    const AsyncWebParameter* param = request->getParam(pName, true);
+    return param != nullptr ? param->value() : String();
+}
+
+/*****************************************************************************/
+
+void CWebServer::SendJson(AsyncWebServerRequest *request, const JsonDocument& pJson, int pCode)
+{
+    String output;
+    serializeJson(pJson, output);
+    request->send(pCode, "application/json", output);
+}
+
+/*****************************************************************************/
+
+void CWebServer::SendStatus(AsyncWebServerRequest *request, int pCode, const char* pError)
+{
+    JsonDocument json;
+    json["status"] = pCode == 200 ? "ok" : "error";
+    if (pCode != 200) json["message"] = pError;
+    SendJson(request, json, pCode);
+}
+
+/*****************************************************************************/
+
+bool CWebServer::Require(AsyncWebServerRequest *request, UserRole pRole)
+{
+    SessionInfo session;
+    if (!CUserManager::Create()->validateSession(GetToken(request), session))
+    {
+        SendStatus(request, 401, "Unauthorized");
+        return false;
+    }
+    if (session.mustChangePassword)
+    {
+        SendStatus(request, 403, "Password change required");
+        return false;
+    }
+    if (session.role < pRole)
+    {
+        SendStatus(request, 403, "Forbidden");
+        return false;
+    }
+    return true;
 }
