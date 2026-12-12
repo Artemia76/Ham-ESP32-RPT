@@ -72,7 +72,7 @@ public:
     /**
      * @brief Result of the 1750 Hz tone detection, see CToneDetector
      * 
-     * @return true if a tone between 1700 and 1800 Hz is present for about 150 ms
+     * @return true if a tone between 1650 and 1850 Hz is present for about 150 ms
      */
     bool Is1750Detected ();
 
