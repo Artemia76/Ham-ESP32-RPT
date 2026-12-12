@@ -152,11 +152,7 @@ void CRepeater::OnTimer1S()
   {
     case IDLE:
     {
-      if (_audio->Is1750Detected() && _CD)
-      {
-        Actions(START_TX);
-        _counter = 0;
-      }
+      // Left as soon as a call is detected, see OnUpdate()
       break;
     }
     case START_TX:
@@ -215,6 +211,7 @@ void CRepeater::OnTimer1S()
     " RSSI V = " +String(_RSSI.V) +
     " TOT Timer = " + String(_TOT_Counter) +
     " Squelch = " + String(_squelch),true, CLog::VERBOSE);
+  _log->Message(_audio->Get1750Status(),true, CLog::VERBOSE);
 }
 
 /*****************************************************************************/
@@ -321,6 +318,12 @@ void CRepeater::OnUpdate()
       Actions(START_TX);
     }
     _lastState = _currentState;
+
+    // 1750 Hz call: checked in each loop, not to miss a short one
+    if (_step == IDLE && _CD && _audio->Is1750Detected())
+    {
+      Actions(START_TX);
+    }
     
     // Carriage Detect Management
     if (_CD != _lastCD)
