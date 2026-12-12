@@ -85,6 +85,18 @@ public:
      */
     bool IsRssiOk () const { return _ina219_ok; }
 
+    /**
+     * @brief Stop the repeater during an update
+     * @return false if it is transmitting, nothing is changed then
+     */
+    bool EnterMaintenance ();
+    void LeaveMaintenance ();
+
+    /**
+     * @brief Release the transmitter, then restart the MCU one second later
+     */
+    void RequestRestart ();
+
 protected:
 
     /**
@@ -165,6 +177,7 @@ private:
     bool _dirty;
     uint32_t _dirtySince;
     bool _restart;
+    bool _maintenance;
     uint32_t _restartAt;
     float _mag;
     CRSSI _rssi2signal;

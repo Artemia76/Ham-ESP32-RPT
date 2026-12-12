@@ -9,3 +9,4 @@ trap 'rm -rf "$out"' EXIT
 flags="-std=gnu++20 -Wall -Wno-deprecated-declarations -Wno-delete-non-virtual-dtor -fsanitize=address,undefined -DARDUINOJSON_ENABLE_ARDUINO_STRING=1 -I. -Istub -I../../include -I$json/src"
 g++ $flags test_setting.cpp -o "$out/setting" && "$out/setting"
 g++ $flags test_users.cpp ../../src/usermanager.cpp stub/stub.cpp -lcrypto -o "$out/users" && "$out/users"
+if command -v node > /dev/null; then node test_ota.js; fi

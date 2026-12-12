@@ -25,6 +25,7 @@
         .btn-danger { background: red; color: white; border: none; padding: 0.5rem 1rem; border-radius: 0.5rem; cursor: pointer; }
         input, select { background: white; border: 1px solid #666; color: black; padding: 0.5rem; border-radius: 0.25rem; }
     </style>
+    <script type="text/javascript" src="ota.js" defer></script>
     <script type="text/javascript" src="script.js" defer></script>
 </head>
 <body>
@@ -176,6 +177,25 @@
             <table class="user-table">
                 <tbody id="diagBody"></tbody>
             </table>
+        </div>
+
+        <div class="card">
+            <h3>Mise à jour</h3>
+            <p>Le répéteur est arrêté pendant l'opération, puis redémarré. Comptes et réglages sont conservés.</p>
+            <table class="user-table">
+                <tr>
+                    <td>Firmware (firmware.bin)</td>
+                    <td><input type="file" id="firmwareFile" accept=".bin"></td>
+                    <td><button class="btn-action ota-button" onclick="sendUpdate('firmware')">Envoyer</button></td>
+                </tr>
+                <tr>
+                    <td>Fichiers web et annonces (littlefs.bin)</td>
+                    <td><input type="file" id="filesFile" accept=".bin"></td>
+                    <td><button class="btn-action ota-button" onclick="sendUpdate('files')">Envoyer</button></td>
+                </tr>
+            </table>
+            <progress id="otaProgress" max="100" value="0" style="width: 100%; margin-top: 1rem;"></progress>
+            <p id="otaStatus"></p>
         </div>
     </div>
 

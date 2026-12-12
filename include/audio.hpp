@@ -28,6 +28,7 @@
 #include <AudioTools.h>
 #include <AudioTools/FFT/AudioRealFFT.h>
 #include <AudioTools/Disk/AudioSourceLittleFS.h>
+#include <atomic>
 #include <map>
 #include <CircularBuffer.hpp>
 
@@ -107,6 +108,16 @@ public:
      */
     bool IsPlaying ();
 
+    /**
+     * @brief True if the audio path is running
+     */
+    bool IsReady () const { return _audio_ok; }
+
+    /**
+     * @brief Stop the audio until the next restart, before replacing the wav files
+     */
+    void Suspend ();
+
     float Get1750Threshold();
 
     void Set1750Threshold(const float& pThreshold);
@@ -148,7 +159,8 @@ private:
     Preferences _config;
 
     bool _CTCSSEnabled;
-    bool _audio_ok;
+    std::atomic<bool> _audio_ok;
+    bool _player_ok;
     float _mag_threshold;
     float _1750_hyst;
     bool _is_playing;
