@@ -1,0 +1,38 @@
+services:
+  icecast:
+    build: .
+    command: /opt/relay/icecast.sh
+    init: true
+    restart: unless-stopped
+    environment:
+      SOURCE_PASSWORD: ${SOURCE_PASSWORD:?see .env.example}
+      MAX_LISTENERS: ${MAX_LISTENERS:-20}
+    ports:
+      - "${LISTEN_BIND:-0.0.0.0}:${LISTEN_PORT:-8000}:8000"
+
+  receiver:
+    build: .
+    command: python3 -u /opt/relay/receiver.py
+    init: true
+    restart: unless-stopped
+    depends_on: [icecast]
+    environment:
+      RELAY_TOKEN: ${RELAY_TOKEN:?see .env.example}
+      STREAM_NAME: ${STREAM_NAME:-Ham repeater}
+      OUTPUT_URL: icecast://source:${SOURCE_PASSWORD}@icecast:8000/repeater.mp3
+    ports:
+      # Local network only: never forward this port from the Internet
+      - "${RELAY_BIND:-0.0.0.0}:${RELAY_PORT:-8010}:8010"
+
+  # Public HTTPS access: docker compose --profile https up -d
+  https:
+    image: caddy:2
+    profiles: [https]
+    command: caddy reverse-proxy --from ${DOMAIN:-localhost} --to icecast:8000
+    restart: unless-stopped
+    depends_on: [icecast]
+    ports: ["80:80", "443:443"]
+    volumes: ["caddy:/data"]
+
+volumes:
+  caddy:

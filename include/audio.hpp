@@ -28,13 +28,14 @@
 #include <AudioTools.h>
 #include <AudioTools/FFT/AudioRealFFT.h>
 #include <AudioTools/Disk/AudioSourceLittleFS.h>
+#include <atomic>
 #include <map>
 #include <CircularBuffer.hpp>
 
 #include "log.hpp"
 #include "app.hpp"
 #include "singleton.hpp"
-#include "AudioConfigLocal.hpp"
+#include "mixerinput.hpp"
 #include <mutex>
 
 
@@ -107,9 +108,24 @@ public:
      */
     bool IsPlaying ();
 
+    /**
+     * @brief True if the audio path is running
+     */
+    bool IsReady () const { return _audio_ok; }
+
+    /**
+     * @brief Stop the audio until the next restart, before replacing the wav files
+     */
+    void Suspend ();
+
     float Get1750Threshold();
 
     void Set1750Threshold(const float& pThreshold);
+
+    /**
+     * @brief Write the threshold in flash, which freezes both cores: not while transmitting
+     */
+    void Save1750Threshold();
 
 protected:
 
@@ -127,11 +143,13 @@ private:
     AudioInfo _info;
     I2SStream _in;
     I2SStream _out;
+    CallbackStream _outCopy; // To the I2S, with a copy for the streaming
     SineWaveGenerator<int16_t> _ctcss_sine;
     GeneratedSoundStream<int16_t> _ctcss; 
     OutputMixer<int16_t> _mixer; 
-    BufferedStream _mixerIn1;
-    BufferedStream _mixerIn2;
+    CMixerInput _mixerIn1; // Received audio
+    CMixerInput _mixerIn2; // Wav player
+    CMixerInput _mixerIn3; // CTCSS
     AudioRealFFT _fft;
     MultiOutput _multiOutput;
     CircularBuffer <AudioFFTResult,3> _FFTBuf;
@@ -143,7 +161,8 @@ private:
     Preferences _config;
 
     bool _CTCSSEnabled;
-    bool _audio_ok;
+    std::atomic<bool> _audio_ok;
+    bool _player_ok;
     float _mag_threshold;
     float _1750_hyst;
     bool _is_playing;

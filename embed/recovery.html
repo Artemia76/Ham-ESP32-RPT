@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Secours - HAM-ESP32-RPT</title>
+    <style>
+        body { font-family: Verdana, sans-serif; margin: 0; }
+        h1 { background: #ff9800; margin: 0; padding: 1rem; font-size: 1.3rem; }
+        form, div { background: #9e9e9e; margin: 1rem; padding: 1rem; border-radius: 0.5rem; }
+        progress { width: 100%; }
+    </style>
+    <script src="/ota.js"></script>
+</head>
+<body>
+    <h1>HAM-ESP32-RPT : page de secours</h1>
+    <form id="login">
+        <p>1. Connexion (administrateur)</p>
+        <input id="username" placeholder="Utilisateur" autocomplete="username" required>
+        <input id="password" type="password" placeholder="Mot de passe" autocomplete="current-password" required>
+        <button>Se connecter</button> <span id="loginStatus"></span>
+    </form>
+    <form id="change" hidden>
+        <p>Mot de passe par défaut à changer (8 caractères minimum)</p>
+        <input id="newPassword" type="password" minlength="8" placeholder="Nouveau mot de passe" autocomplete="new-password" required>
+        <button>Changer</button> <span id="changeStatus"></span>
+    </form>
+    <div>
+        <p>2. Fichiers web (littlefs.bin)</p>
+        <input type="file" id="filesFile" accept=".bin">
+        <button class="ota-button" onclick="sendUpdate('files')">Envoyer</button>
+        <p>ou firmware (firmware.bin)</p>
+        <input type="file" id="firmwareFile" accept=".bin">
+        <button class="ota-button" onclick="sendUpdate('firmware')">Envoyer</button>
+        <p><progress id="otaProgress" max="100" value="0"></progress></p>
+        <p id="otaStatus"></p>
+    </div>
+    <script>
+        const $ = id => document.getElementById(id);
+        const post = (url, data) => fetch(url, { method: 'POST', body: new URLSearchParams(data) });
+        async function login() {
+            const response = await post('/auth/login', { username: $('username').value, password: $('password').value });
+            if (!response.ok) { $('loginStatus').innerText = 'Refusé'; return; }
+            const status = await (await fetch('/auth/status')).json();
+            $('loginStatus').innerText = status.authenticated ? 'Connecté : ' + status.role : 'Refusé';
+            $('change').hidden = !status.mustChangePassword;
+        }
+        $('login').onsubmit = e => { e.preventDefault(); login(); };
+        $('change').onsubmit = async e => {
+            e.preventDefault();
+            const response = await post('/auth/password', { current: $('password').value, password: $('newPassword').value });
+            $('changeStatus').innerText = response.ok ? '' : 'Refusé';
+            if (response.ok) { $('password').value = $('newPassword').value; login(); }
+        };
+    </script>
+</body>
+</html>
