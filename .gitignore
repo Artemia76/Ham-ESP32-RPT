@@ -35,3 +35,7 @@ fp-info-cache
 *.zip
 
 include/env.hpp
+
+# clangd (generated, machine specific)
+.cache/
+compile_commands.json
