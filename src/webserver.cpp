@@ -25,6 +25,7 @@
 #include <LittleFS.h>
 #include <AsyncTCP.h>
 #include <ArduinoJson.h>
+#include <ESPmDNS.h>
 #include <esp_heap_caps.h>
 #include <esp_timer.h>
 
@@ -331,6 +332,15 @@ void CWebServer::WiFiGotIP(WiFiEvent_t event, WiFiEventInfo_t info)
         _server.begin();
         _serverStarted = true;
         _log->Message ("Server Online.");
+        // The mDNS responder also follows the WiFi losses by itself
+        if (MDNS.begin(WIFI_HOSTNAME) && MDNS.addService("http", "tcp", 80))
+        {
+            _log->Message ("Web interface: http://" WIFI_HOSTNAME ".local");
+        }
+        else
+        {
+            _log->Message ("mDNS Starting Error...", CLog::ERROR);
+        }
     }
 }
 
