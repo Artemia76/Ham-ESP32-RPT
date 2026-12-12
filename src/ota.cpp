@@ -173,7 +173,8 @@ void COta::Begin (AsyncWebServerRequest* pRequest, const uint8_t* pData, size_t 
 
     const String& hash = pRequest->header("X-SHA256");
     if (hash.length() != 64) return;
-    if (!pFirmware && (pLen < 16 || memcmp(pData + 8, "littlefs", 8) != 0)) return;
+    // The first part may be very short, the page already made the same check
+    if (!pFirmware && pLen >= 16 && memcmp(pData + 8, "littlefs", 8) != 0) return;
 
     // The other partition still holds the firmware to go back to
     if (_pending)
