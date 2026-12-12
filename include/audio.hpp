@@ -79,7 +79,7 @@ public:
     /**
      * @brief Last measures of the tone detection, to adjust the threshold
      */
-    String Get1750Status ();
+    CToneDetector Get1750Tone ();
 
     /**
      * @brief Get CCTCSS Status : CTCSS is a low frequency tone to trigger remote Radio Receiver

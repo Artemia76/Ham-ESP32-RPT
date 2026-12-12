@@ -85,7 +85,7 @@ function initDashboard() {
     }));
 
     sliders.forEach(s => {
-        s.control.oninput = () => { s.label.innerText = s.control.value; };
+        s.control.oninput = () => { s.label.innerText = s.control.value; showToneThreshold(); };
     });
 
     // Initial state, commands are only enabled once it is known
@@ -104,6 +104,7 @@ function initDashboard() {
             s.label.innerText = data[s.key];
             s.control.onchange = () => sendCommand(s.command, s.control.value);
         });
+        showToneThreshold();
 
         document.getElementById('TestBtn').onclick = () => sendCommand('Test', 'true');
         document.getElementById('RstBtn').onclick = () => sendCommand('Restart', 'true');
@@ -128,6 +129,39 @@ function initDashboard() {
         })
         .catch(err => console.error(err));
     }, 2000);
+
+    pollTone();
+}
+
+// 1750 Hz tone
+function showToneThreshold() {
+    document.getElementById('ToneThreshold').style.left = document.getElementById('MagControl').value + '%';
+}
+
+function showTone(tone) {
+    const set = (id, text) => { document.getElementById(id).innerText = text; };
+    document.getElementById('ToneGauge').value = tone ? tone.level : 0;
+    set('ToneLevel', tone ? tone.level : '--');
+    set('TonePurity', tone ? tone.purity + ' %' : '--');
+    // Without any tone, the frequency is only the one of the noise
+    set('ToneFreq', tone && tone.purity >= 30 ? tone.freq + ' Hz' : '--');
+    set('ToneDetected', tone && tone.detected ? 'Détecté' : 'Non détecté');
+    document.getElementById('ToneDetected').classList.toggle('on', Boolean(tone && tone.detected));
+}
+
+// The next request only starts after the answer, not to pile them up on a slow link
+async function pollTone() {
+    if (!document.hidden && !document.getElementById('dashboardSection').classList.contains('hidden')) {
+        try {
+            const response = await fetch('/get', { method: 'POST', body: new URLSearchParams({ Tone: 'Signal' }) });
+            if (!response.ok) throw new Error('Tone: HTTP ' + response.status);
+            showTone(await response.json());
+        } catch (err) {
+            console.error(err);
+            showTone(null);
+        }
+    }
+    setTimeout(pollTone, 500);
 }
 
 // Admin Logic
