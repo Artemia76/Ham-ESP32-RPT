@@ -34,26 +34,29 @@
     _player(_source,_mixerIn2,_decoder),
     _inCopier(_multiOutput, _in, 1024),
     _ctcss_copier(_mixer,_ctcss),
-    _mag_ref(10000000.0),
+    _mag_threshold(30.0),
+    _1750_hyst(100.0),
     _CTCSSEnabled(false),
-    _audio_ok(false)
+    _audio_ok(false),
+    _is_playing(false)
+    
 {
     _log = CLog::Create();
     _log->Message("Starting Audio... ",false);
     
     //
-    // Configure in stream
+    // Configure I2S stream input
     //
-    auto configin = _in.defaultConfig(RX_MODE);
-    configin.copyFrom(_info);
-    configin.i2s_format = I2S_STD_FORMAT;
-    configin.is_master = true;
-    configin.port_no = 0;
-    configin.pin_ws = AD_LRCK;                        // LRCK
-    configin.pin_bck = AD_SCLK;                       // SCLK
-    configin.pin_data = AD_SDIN;                      // SDOUT
-    configin.pin_mck = AD_MCLK;
-    if (!_in.begin(configin))
+    auto configin = _in.defaultConfig(RX_MODE); // Create audio stream input config
+    configin.copyFrom(_info); // Get default audio parameters
+    configin.i2s_format = I2S_STD_FORMAT; // Standard I2S format
+    configin.is_master = true; // ESP32 is I2S master
+    configin.port_no = 0; // I2S first channel
+    configin.pin_ws = AD_LRCK; // LRCK
+    configin.pin_bck = AD_SCLK; // SCLK
+    configin.pin_data = AD_SDIN; // SDOUT
+    configin.pin_mck = AD_MCLK; // MCLK
+        if (!_in.begin(configin))
     {
       _log->Message("Failed : Unable to found I2S ADC");
       return;
@@ -62,15 +65,15 @@
     //
     // Configure out stream
     //
-    auto configout = _out.defaultConfig(TX_MODE);
-    configout.copyFrom(_info);
-    configout.i2s_format = I2S_STD_FORMAT;
-    configout.is_master = true;
-    configout.port_no = 1;
-    configout.pin_ws = DA_LRCK;                        // LRCK
-    configout.pin_bck = DA_SCLK;                       // SCLK
-    configout.pin_data = DA_SDIN;                      // SDOUT
-    configout.pin_mck = DA_MCLK;
+    auto configout = _out.defaultConfig(TX_MODE); // Create audio stream output config
+    configout.copyFrom(_info); // Get default audio parameters
+    configout.i2s_format = I2S_STD_FORMAT; // Standard I2S format
+    configout.is_master = true; // ESP32 is I2S master
+    configout.port_no = 1; // I2S first channel
+    configout.pin_ws = DA_LRCK; // LRCK
+    configout.pin_bck = DA_SCLK; // SCLK
+    configout.pin_data = DA_SDIN; // SDOUT
+    configout.pin_mck = DA_MCLK; // MCLK
     if (!_out.begin(configout))
     {
       _log->Message("Failed : Unable to found I2S DAC");
@@ -78,12 +81,12 @@
     }
 
     //
-    // Configure FFT
+    // Configure Fourrier Fast Transform
     //
     auto tcfg = _fft.defaultConfig();
-    tcfg.length = 512;
     tcfg.copyFrom(_info);
-    //tcfg.window_function = new BlackmanHarris;
+    tcfg.length = 512;
+    tcfg.window_function = new BufferedWindow(new Hamming());
     tcfg.callback = CAudio::fftResultCB;
     if (!_fft.begin(tcfg))
     {
@@ -121,6 +124,11 @@
       _log->Message("Failed : Unable to set mixer");
       return;
     }
+
+    SetVolume(1,0.0); // Set mixer volume for stream input to 0.0
+    // Load Config
+    _config.begin("audio",false);
+    _mag_threshold = _config.getFloat("MagThreshold",30); // Loading saved magnitude threshold
     _audio_ok = true;
     _log->Message("OK");
 }
@@ -129,23 +137,24 @@
 
 bool CAudio::Is1750Detected ()
 {
+  std::lock_guard<std::recursive_mutex> lock(_mutex);
   if (!_audio_ok) return false;
 
-  float tolerance = 100; // Tolérance de détection
-  // Si il n'y a pas assez de données dans le buffer on passe
-  if (_FFTBuf.size() <10 ) return false;
+  // If there is not enough data in buffer, return false
+  if (_FFTBuf.size() <3 ) return false;
+
+  // Parsing FFT buffer to detect 1750 Hz tone
   using index_t = decltype(_FFTBuf)::index_t;
 	for (index_t i = 0; i < _FFTBuf.size(); i++)
   {
-
-      _log->Message("Freq = " + String(_FFTBuf[i].frequency) + " Magnitude = "+ String(_FFTBuf[i].magnitude),true,CLog::VERBOSE);
-			if (
-        (_FFTBuf[i].frequency < (1750.0 + tolerance)) &&
-        (_FFTBuf[i].frequency > (1750.0-tolerance)) &&
-        (_FFTBuf[i].magnitude > 100000.0))
-      {
-        return true;
-      }
+    _log->Message("Freq = " + String(_FFTBuf[i].frequency) + " Magnitude = "+ String(_FFTBuf[i].magnitude),true,CLog::VERBOSE);
+    if (
+      (_FFTBuf[i].frequency < (1750.0 + _1750_hyst)) &&
+      (_FFTBuf[i].frequency > (1750.0 - _1750_hyst)) &&
+      (_FFTBuf[i].magnitude > _mag_threshold))
+    {
+      return true;
+    }
 	}
   return false;
 }
@@ -154,6 +163,7 @@ bool CAudio::Is1750Detected ()
 
 void CAudio::fftResultCB(AudioFFTBase &fft)
 {
+  // Call the signleton instance to handle the FFT result
   CAudio::Create()->fftResult(fft);
 }
 
@@ -161,15 +171,22 @@ void CAudio::fftResultCB(AudioFFTBase &fft)
 
 void CAudio::fftResult(AudioFFTBase &fft)
 {
-  float diff;
-  float CarriageAvg=0.0;
+  std::lock_guard<std::recursive_mutex> lock(_mutex);
+  AudioFFTResult TopScore;
+  TopScore.magnitude= 0.0;
+  TopScore.frequency= 0.0;
   AudioFFTResult Score[5];
   fft.resultArray(Score);
   for (AudioFFTResult Line : Score)
   {
-    CarriageAvg += Line.magnitude / 5;
-    _FFTBuf.push(Line);
+    if (Line.magnitude > TopScore.magnitude)
+    {
+      TopScore.frequency = Line.frequency;
+      TopScore.magnitude = Line.magnitude;
+    }
   }
+  // Fill FFT Circular Buffer with new result
+  _FFTBuf.push(TopScore);
 }
 
 /*****************************************************************************/
@@ -183,6 +200,7 @@ bool CAudio::IsCTCSSEnabled()
 
 void CAudio::SetVolume(int pChannel, float pValue)
 {
+  std::lock_guard<std::recursive_mutex> lock(_mutex);
   if (!_audio_ok) return;
   if ((pChannel < 0) || (pChannel > 2)) return;
   if ((pValue < 0.0) || (pValue > 1.0)) return;
@@ -191,25 +209,64 @@ void CAudio::SetVolume(int pChannel, float pValue)
 
 /*****************************************************************************/
 
-void CAudio::Play(const String& pSound)
+void CAudio::Play(const String& pSound, float pVolume)
 {
-  if (!_audio_ok) return;
+  std::lock_guard<std::recursive_mutex> lock(_mutex);
+  if ((!_audio_ok) || (_is_playing)) return;
+  _is_playing = true;
+  SetVolume(1,pVolume);
+  _player.setVolume(pVolume);
   _player.setPath(String("/wav/" + pSound).c_str());
   _player.setAutoNext(false);
+  SetVolume(1,pVolume);
+  _is_playing = true;
+}
+
+/*****************************************************************************/
+
+bool CAudio::IsPlaying()
+{
+  return _player.isActive();
 }
 
 /*****************************************************************************/
 
 void CAudio::OnUpdate()
 {
+    std::lock_guard<std::recursive_mutex> lock(_mutex);
     if (!_audio_ok) return;
+    if (_is_playing && !IsPlaying())
+    {
+      _is_playing = false;
+      SetVolume(1,0.0);
+    }
+ 
     // Audio Processing
     _inCopier.copy();
     _player.copy();
     _ctcss_copier.copy();
-    //_wavCopier.copy();
+
     if (_mixer.size() > 0)
     {
       _mixer.flushMixer();
     }
+}
+
+/*****************************************************************************/
+
+float CAudio::Get1750Threshold()
+{
+  std::lock_guard<std::recursive_mutex> lock(_mutex);
+  return _mag_threshold;
+}
+
+/*****************************************************************************/
+
+void CAudio::Set1750Threshold(const float& pThreshold)
+{
+  std::lock_guard<std::recursive_mutex> lock(_mutex);
+  _mag_threshold = pThreshold;
+  if (_mag_threshold<0.0) _mag_threshold = 0.0;
+  if (_mag_threshold>100.0) _mag_threshold = 100.0;
+  _config.putFloat("MagThreshold",_mag_threshold);
 }

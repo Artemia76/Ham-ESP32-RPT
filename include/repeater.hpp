@@ -24,14 +24,13 @@
 #ifndef LOGIC_HPP
 #define LOGIC_HPP
 
-//#include <Wire.h>
-#include <atomic>
-#include <AsyncTimer.h>
 #include <Preferences.h>
 #include <INA219.h>
+#include <mutex>
 
 #include "log.hpp"
 #include "appevent.hpp"
+#include "timer.hpp"
 #include "singleton.hpp"
 #include "audio.hpp"
 #include "rssi.hpp"
@@ -43,45 +42,52 @@
 #define ANNONCE_BTN 11
 #define PTT 12
 
+/**
+ * @brief Sequence step of repeater Grafcet
+ * 
+ */
 enum Steps
 {
-  IDLE,
-  ANNONCE_DEB,
-  REPEATER,
-  ANNONCE_FIN
+    IDLE,
+    START_TX,
+    ANNONCE_DEB,
+    REPEATER,
+    ANNONCE_FIN,
+    END_TX
 };
 
 class CRepeater : public CSingleTon<CRepeater>, CAppEvent, CWebServerEvent
 {
-  friend class CSingleTon<CRepeater>;
+    friend class CSingleTon<CRepeater>;
 public:
+
     void Actions (const Steps& pStep);
 
 protected:
 
-  /**
-  * @brief Event from web server on GET command
-  * 
-  * @param pCommand 
-  * @return String 
-  */
-  String onGet(const String& pCommand, const String& pData);
+    /**
+    * @brief Event from web server on GET command
+    * 
+    * @param pCommand 
+    * @return String 
+    */
+    String onGet(const String& pCommand, const String& pData);
 
-  /**
-  * @brief Event from web server on POST command
-  * 
-  * @param pCommand 
-  * @param pData 
-  */
-  void onSet(const String& pCommand, const String& pData);
+    /**
+    * @brief Event from web server on POST command
+    * 
+    * @param pCommand 
+    * @param pData 
+    */
+    void onSet(const String& pCommand, const String& pData);
   
-  /**
-   * @brief Background Update event 
-   * 
-   */
-  void OnUpdate();
+    /**
+     * @brief Background Update event 
+     * 
+     */
+    void OnUpdate();
 
-  private:
+private:
     /**
      * @brief Construct a new CRepeater object
      * 
@@ -106,35 +112,36 @@ protected:
      */
     Steps _lastStep;
 
-
-    std::atomic<bool> _switch;
-
     CLog* _log;
     CAudio* _audio;
     uint8_t _counter;
-    AsyncTimer _t1s;
-    AsyncTimer _t500ms;
+    CTimer _t1s;
+    CTimer _t500ms;
     INA219 _ina219;
     int _lastState;
     int _currentState;
-    float _RSSI;
+    RSSIData _RSSI;
     int _TOT;
     int _TOT_Counter;
+    float _StartVol;
+    float _RBVol;
+    float _EndVol;
     bool _lastCD;
     bool _CD;
-    bool _enabled;
-    int _antiBounce;
-    float _CD_Threshold; //RSSI threshold(Squelch)
+    bool _playingRogerBeep;
     int _squelch;
     bool _HalfSecondBlink;
     bool _ina219_ok;
     CRSSI _rssi2signal;
+    Preferences _config;
+    String _start_message;
+    String _end_message;
+    String _beep;
+    bool _enabled;
+    std::recursive_mutex _mutex;
 
-    static void OnTimer1SCB ();
-    static void OnTimer500msCB ();
     void OnTimer1S ();
     void OnTimer500ms ();
-
 };
 
  #endif

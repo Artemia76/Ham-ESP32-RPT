@@ -41,12 +41,35 @@ async function logout() {
 }
 
 // Dashboard Logic
+function sendCommand(key, value) {
+    return fetch('/set', {
+        method: 'POST',
+        body: new URLSearchParams({ [key]: value })
+    });
+}
+
 function initDashboard() {
     const RepControl = document.getElementById('RepControl');
-    const SqlControl = document.getElementById('SqlControl');
-    const sqlValue = document.getElementById('sql_value');
 
-    // Initial state
+    // Sliders: element ids, /set command and matching key in the /get Config answer
+    const sliders = [
+        { control: 'SqlControl',  label: 'SqlValue',   command: 'Sql',      key: 'squelch' },
+        { control: 'MagControl',  label: 'MagValue',   command: 'Mag',      key: 'mag' },
+        { control: 'TOTControl',  label: 'TOTValue',   command: 'TOT',      key: 'tot' },
+        { control: 'StartVolume', label: 'StartValue', command: 'StartVol', key: 'StartVol' },
+        { control: 'RBVolume',    label: 'RBValue',    command: 'RBVol',    key: 'RBVol' },
+        { control: 'EndVolume',   label: 'EndValue',   command: 'EndVol',   key: 'EndVol' }
+    ].map(s => ({
+        ...s,
+        control: document.getElementById(s.control),
+        label: document.getElementById(s.label)
+    }));
+
+    sliders.forEach(s => {
+        s.control.oninput = () => { s.label.innerText = s.control.value; };
+    });
+
+    // Initial state, commands are only enabled once it is known
     fetch('/get', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -55,31 +78,17 @@ function initDashboard() {
     .then(r => r.json())
     .then(data => {
         RepControl.checked = data.state;
-        SqlControl.value = data.squelch;
-        sqlValue.innerText = data.squelch;
+        RepControl.onchange = () => sendCommand('Rep', RepControl.checked);
+
+        sliders.forEach(s => {
+            s.control.value = data[s.key];
+            s.label.innerText = data[s.key];
+            s.control.onchange = () => sendCommand(s.command, s.control.value);
+        });
+
+        document.getElementById('TestBtn').onclick = () => sendCommand('Test', 'true');
+        document.getElementById('RstBtn').onclick = () => sendCommand('Restart', 'true');
     });
-
-    RepControl.onchange = () => {
-        const formData = new URLSearchParams();
-        formData.append('Rep', RepControl.checked);
-        fetch('/set', {
-            method: 'POST',
-            body: formData
-        });
-    };
-
-    SqlControl.oninput = () => {
-        sqlValue.innerText = SqlControl.value;
-    };
-
-    SqlControl.onchange = () => {
-        const formData = new URLSearchParams();
-        formData.append('Sql', SqlControl.value);
-        fetch('/set', {
-            method: 'POST',
-            body: formData
-        });
-    };
 
     // RSSI Polling
     setInterval(() => {
@@ -89,10 +98,16 @@ function initDashboard() {
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: 'RSSI=Signal'
         })
-        .then(r => r.text())
+        .then(r => {
+            if (!r.ok) throw new Error('RSSI: HTTP ' + r.status);
+            return r.text();
+        })
         .then(val => {
-            document.getElementById("RSSI").innerHTML = val;
-        });
+            const S = Number(val);
+            document.getElementById('RSSIValue').innerText = S <= 9 ? 'S ' + val : 'S 9+' + (S - 9) * 10;
+            document.getElementById('RSSIJauge').value = S;
+        })
+        .catch(err => console.error(err));
     }, 2000);
 }
 
