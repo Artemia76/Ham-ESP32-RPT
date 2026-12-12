@@ -14,6 +14,10 @@ async function checkAuth() {
             window.location.href = '/login.html';
             return false;
         }
+        if (data.hostname) {
+            document.title = `Administration du relais ${data.hostname}`;
+            document.getElementById('hostName').textContent = data.hostname;
+        }
         currentUserRole = data.role;
         document.getElementById('userRole').innerText = `Connecté en tant que : ${data.username} (${currentUserRole})`;
 

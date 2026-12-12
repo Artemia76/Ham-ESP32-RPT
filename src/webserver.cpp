@@ -128,6 +128,7 @@ CWebServer::CWebServer () :
         JsonDocument json;
         SessionInfo session;
         json["authenticated"] = CUserManager::Create()->validateSession(GetToken(request), session);
+        json["hostname"] = WIFI_HOSTNAME; // Also shown on the login page
         if (json["authenticated"])
         {
             json["username"] = session.username;
