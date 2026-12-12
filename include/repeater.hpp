@@ -26,6 +26,7 @@
 
 #include <Preferences.h>
 #include <INA219.h>
+#include <atomic>
 #include <mutex>
 
 #include "log.hpp"
@@ -74,6 +75,16 @@ public:
 
     void Actions (const Steps& pStep);
 
+    /**
+     * @brief True if the transmitter is off and no sequence is running
+     */
+    bool IsIdle () const { return _step == IDLE; }
+
+    /**
+     * @brief True if the RSSI is readable
+     */
+    bool IsRssiOk () const { return _ina219_ok; }
+
 protected:
 
     /**
@@ -118,7 +129,7 @@ private:
      * @brief Current step of repeater sequence
      * 
      */
-    Steps _step;
+    std::atomic<Steps> _step;
 
     /**
      * @brief Previous step of repeater sequence
@@ -146,7 +157,7 @@ private:
     bool _playingRogerBeep;
     int _squelch;
     bool _HalfSecondBlink;
-    bool _ina219_ok;
+    std::atomic<bool> _ina219_ok;
     uint8_t _ina219_errors;
     uint32_t _ina219_retry;
     uint32_t _cdSince;

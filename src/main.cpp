@@ -27,6 +27,7 @@
 #include "audio.hpp"
 #include "repeater.hpp"
 #include "txguard.hpp"
+#include "usermanager.hpp"
 
 CApp* Application;
 
@@ -40,6 +41,7 @@ void setup(void)
   delay(5000);
   Application = CApp::Create();
   CRepeater::Create();
+  CUserManager::Create();
   CWebServer::Create()->Start();
   TxGuard::Start();
 }

@@ -149,6 +149,8 @@
                 if (response.ok) {
                     window.location.href = '/';
                 } else {
+                    error.innerText = response.status === 429 ?
+                        'Trop de tentatives, réessaie dans une minute' : 'Identifiants incorrects';
                     error.style.display = 'block';
                 }
             } catch (err) {

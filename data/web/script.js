@@ -1,37 +1,51 @@
 'use strict';
 
 let currentUserRole = '';
+let diagTimer = null;
 
+const TABS = ['dashboard', 'admin', 'system', 'account'];
+
+// Returns false if the dashboard cannot be used
 async function checkAuth() {
     try {
         const response = await fetch('/auth/status');
         const data = await response.json();
         if (!data.authenticated) {
             window.location.href = '/login.html';
-            return;
+            return false;
         }
         currentUserRole = data.role;
-        document.getElementById('userRole').innerText = `Connecté en tant que : ${currentUserRole}`;
-        
+        document.getElementById('userRole').innerText = `Connecté en tant que : ${data.username} (${currentUserRole})`;
+
+        if (data.mustChangePassword) {
+            document.getElementById('tabDashboard').classList.add('hidden');
+            document.getElementById('mustChange').classList.remove('hidden');
+            showTab('account');
+            return false;
+        }
         if (currentUserRole === 'Administrateur') {
             document.getElementById('tabAdmin').classList.remove('hidden');
+            document.getElementById('tabSystem').classList.remove('hidden');
         }
+        return true;
     } catch (err) {
         console.error('Auth check failed', err);
+        return false;
     }
 }
 
 function showTab(tab) {
-    document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
-    document.querySelectorAll('.container').forEach(c => c.classList.add('hidden'));
-    
-    if (tab === 'dashboard') {
-        document.getElementById('tabDashboard').classList.add('active');
-        document.getElementById('dashboardSection').classList.remove('hidden');
-    } else if (tab === 'admin') {
-        document.getElementById('tabAdmin').classList.add('active');
-        document.getElementById('adminSection').classList.remove('hidden');
-        loadUsers();
+    TABS.forEach(name => {
+        const id = name.charAt(0).toUpperCase() + name.slice(1);
+        document.getElementById('tab' + id).classList.toggle('active', name === tab);
+        document.getElementById(name + 'Section').classList.toggle('hidden', name !== tab);
+    });
+
+    clearInterval(diagTimer);
+    if (tab === 'admin') loadUsers();
+    if (tab === 'system') {
+        loadDiag();
+        diagTimer = setInterval(loadDiag, 5000);
     }
 }
 
@@ -119,15 +133,17 @@ async function loadUsers() {
         const tbody = document.getElementById('userListBody');
         tbody.innerHTML = '';
         users.forEach(user => {
-            const tr = document.createElement('tr');
-            tr.innerHTML = `
-                <td>${user.username}</td>
-                <td>${user.role}</td>
-                <td>
-                    ${user.username !== 'admin' ? `<button class="btn-danger" onclick="deleteUser('${user.username}')">Supprimer</button>` : ''}
-                </td>
-            `;
-            tbody.appendChild(tr);
+            const row = tbody.insertRow();
+            row.insertCell().textContent = user.username;
+            row.insertCell().textContent = user.role;
+            const actions = row.insertCell();
+            if (user.username !== 'admin') {
+                const button = document.createElement('button');
+                button.className = 'btn-danger';
+                button.textContent = 'Supprimer';
+                button.onclick = () => deleteUser(user.username);
+                actions.appendChild(button);
+            }
         });
     }
 }
@@ -137,7 +153,7 @@ async function addUser() {
     const password = document.getElementById('newPassword').value;
     const role = document.getElementById('newRole').value;
 
-    if (!username || !password) return alert('Champs requis');
+    if (!username || password.length < 8) return alert('Nom requis, et mot de passe de 8 caractères minimum');
 
     const formData = new FormData();
     formData.append('username', username);
@@ -167,6 +183,7 @@ async function deleteUser(username) {
         body: formData
     });
     if (response.ok) loadUsers();
+    else alert('Suppression refusée');
 }
 
 async function exportConfig() {
@@ -194,14 +211,68 @@ async function importConfig(input) {
     });
     
     if (response.ok) {
-        alert('Configuration importée avec succès');
-        loadUsers();
+        alert('Configuration importée, reconnecte-toi');
+        window.location.href = '/login.html';
     } else {
-        alert('Erreur lors de l\'importation');
+        alert('Importation refusée : fichier invalide, aucun compte modifié');
     }
 }
 
+// Account Logic
+async function changePassword(event) {
+    event.preventDefault();
+    const password = document.getElementById('changedPassword').value;
+    if (password !== document.getElementById('confirmPassword').value) {
+        return alert('La confirmation est différente du nouveau mot de passe');
+    }
+
+    const response = await fetch('/auth/password', {
+        method: 'POST',
+        body: new URLSearchParams({
+            current: document.getElementById('currentPassword').value,
+            password: password
+        })
+    });
+
+    if (response.ok) {
+        alert('Mot de passe changé, reconnecte-toi');
+        window.location.href = '/login.html';
+    } else if (response.status === 429) {
+        alert('Trop de tentatives, réessaie dans une minute');
+    } else {
+        alert(response.status === 403 ? 'Mot de passe actuel incorrect' : 'Mot de passe refusé');
+    }
+}
+
+// System Logic
+const RESET_REASONS = ['Inconnue', 'Mise sous tension', 'Externe', 'Logiciel', 'Plantage', 'Watchdog (interruption)',
+    'Watchdog (tâche)', 'Watchdog', 'Réveil', 'Baisse de tension'];
+
+async function loadDiag() {
+    const response = await fetch('/admin/diag');
+    if (!response.ok) return;
+    const diag = await response.json();
+    const hours = Math.floor(diag.uptime / 3600);
+    const rows = [
+        ['Version', diag.version],
+        ['En service depuis', `${hours} h ${Math.floor(diag.uptime % 3600 / 60)} min`],
+        ['Dernier redémarrage', RESET_REASONS[diag.reset] || `Code ${diag.reset}`],
+        ['Durée max. de boucle (5 s)', `${diag.maxLoop} ms`],
+        ['Mémoire interne libre / minimum', `${Math.round(diag.freeHeap / 1024)} / ${Math.round(diag.minHeap / 1024)} Ko`],
+        ['Mesure RSSI (INA219)', diag.rssiOk ? 'OK' : 'ABSENTE'],
+        ['Coupures de sécurité PTT', diag.txTrips],
+        ['Signal Wi-Fi', `${diag.wifi} dBm`]
+    ];
+    const body = document.getElementById('diagBody');
+    body.innerHTML = '';
+    rows.forEach(([name, value]) => {
+        const row = body.insertRow();
+        row.insertCell().textContent = name;
+        row.insertCell().textContent = value;
+    });
+}
+
 window.onload = async () => {
-    await checkAuth();
-    initDashboard();
+    document.getElementById('passwordForm').onsubmit = changePassword;
+    if (await checkAuth()) initDashboard();
 };
