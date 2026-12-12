@@ -34,7 +34,11 @@
             <h1 style="margin:0; font-size: 1.5rem;">F5ZEV - SHTSF</h1>
             <span id="userRole" style="font-size: 0.8rem; color: #94a3b8;">Chargement...</span>
         </div>
-        <button class="btn-logout" onclick="logout()">Déconnexion</button>
+        <div>
+            <button class="green-button" id="TestBtn" type="button">Test</button>
+            <button class="red-button" id="RstBtn" type="button">Redémarrer</button>
+            <button class="btn-logout" onclick="logout()">Déconnexion</button>
+        </div>
     </header>
 
     <div class="nav-tabs">
@@ -45,7 +49,7 @@
     <div id="dashboardSection" class="container">
         <div class="card">
             <div class="w3-row-padding">
-                <div class="w3-third"><h2>ALIMENTATION</h2></div>
+                <div class="w3-third"><h2>MODE SERVICE</h2></div>
                 <div class="w3-twothird">
                     <h2><label class="switch">
                         <input id="RepControl" type="checkbox">
@@ -58,7 +62,14 @@
         <div class="card">
             <div class="w3-row-padding">
                 <div class="w3-third"><h2>NIVEAU RSSI</h2></div>
-                <div class="w3-twothird"><h2 id="RSSI">0 dBm</h2></div>
+                <div class="w3-twothird">
+                    <label id="RSSIValue">S 0</label>
+                    <div class="meter-container">
+                        <meter id="RSSIJauge" value="1" min="1" max="13"></meter>
+                        <div class="meterline"></div>
+                        <!-- Ligne verticale fixée -->
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -67,7 +78,57 @@
                 <div class="w3-third"><h2>SQUELCH</h2></div>
                 <div class="w3-twothird">
                     <input type="range" min="1" max="13" value="9" class="slider2" id="SqlControl" style="width: 100%;">
-                    <p>Valeur: <span id="sql_value">9</span></p>
+                    <p>Valeur : <span id="SqlValue">9</span></p>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="w3-row-padding">
+                <div class="w3-third"><h2>NIVEAU 1750 Hz</h2></div>
+                <div class="w3-twothird">
+                    <input type="range" min="0" max="100" value="30" class="slider2" id="MagControl" style="width: 100%;">
+                    <p>Valeur : <span id="MagValue">30</span></p>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="w3-row-padding">
+                <div class="w3-third"><h2>ANTI-BAVARD (TOT, en secondes)</h2></div>
+                <div class="w3-twothird">
+                    <input type="range" min="0" max="600" value="180" class="slider2" id="TOTControl" style="width: 100%;">
+                    <p>Valeur : <span id="TOTValue">180</span></p>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="w3-row-padding">
+                <div class="w3-third"><h2>VOLUME ANNONCE DE DÉBUT</h2></div>
+                <div class="w3-twothird">
+                    <input type="range" min="0" max="100" value="80" class="slider2" id="StartVolume" style="width: 100%;">
+                    <p>Valeur : <span id="StartValue">80</span></p>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="w3-row-padding">
+                <div class="w3-third"><h2>VOLUME ROGER BEEP</h2></div>
+                <div class="w3-twothird">
+                    <input type="range" min="0" max="100" value="80" class="slider2" id="RBVolume" style="width: 100%;">
+                    <p>Valeur : <span id="RBValue">80</span></p>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="w3-row-padding">
+                <div class="w3-third"><h2>VOLUME ANNONCE DE FIN</h2></div>
+                <div class="w3-twothird">
+                    <input type="range" min="0" max="100" value="80" class="slider2" id="EndVolume" style="width: 100%;">
+                    <p>Valeur : <span id="EndValue">80</span></p>
                 </div>
             </div>
         </div>

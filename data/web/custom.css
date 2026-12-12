@@ -66,6 +66,7 @@ input:checked + .slider:before {
 
 .slider2 {
   -webkit-appearance: none;
+  appearance: none;
   width: 100%;
   height: 25px;
   background: #d3d3d3;
@@ -93,4 +94,94 @@ input:checked + .slider:before {
   height: 25px;
   background: #04AA6D;
   cursor: pointer;
+}
+
+/* Conteneur de la jauge */
+.meter-container {
+	position: relative;
+	width: 100%;
+	height: 30px;
+	border: 1px solid #000;
+	background-color: #e0e0e0;
+}
+
+/* Jauge avec fond dégradé */
+meter {
+	width: 100%;
+	height: 100%;
+	border: none;
+	background: linear-gradient(to right, green 0%, green 66%, red 66%, red 100%); /* Dégradé vert à gauche, rouge à droite */
+}
+
+/* Ligne verticale fixe */
+.meterline {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 66%;  /* Position de la ligne à 60% (peut être ajustée selon la valeur) */
+	width: 5px;
+	background-color: black; /* Couleur de la ligne */
+}
+
+.header-container {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1000;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 20px;
+  background-color: #ff9800; /* w3-orange equivalent */
+  color: #000;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+}
+
+.header-title h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.header-title p {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: bold;
+}
+
+.header-buttons {
+  flex-grow: 1;
+  text-align: center;
+}
+
+.main-content {
+  margin-top: 100px; /* Space for the fixed header */
+}
+
+.green-button {
+  background-color: green;
+  border: none;
+  color: white;
+  padding: 10px 24px; /* Slightly more compact for header */
+  text-align: center;
+  text-decoration: none;
+  display: inline-block;
+  font-size: 16px;
+  cursor: pointer;
+  margin: 0 5px;
+  border-radius: 4px;
+}
+
+.red-button {
+  background-color: red;
+  border: none;
+  color: white;
+  padding: 10px 24px; /* Slightly more compact for header */
+  text-align: center;
+  text-decoration: none;
+  display: inline-block;
+  font-size: 16px;
+  cursor: pointer;
+  margin: 0 5px;
+  border-radius: 4px;
 }

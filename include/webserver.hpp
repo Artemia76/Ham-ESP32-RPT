@@ -26,10 +26,10 @@
 
 #include <ESPAsyncWebServer.h>
 #include <vector>
-//#include <regex>
-#include <AsyncTimer.h>
+#include <WiFi.h>
 
 #include "appevent.hpp"
+#include "timer.hpp"
 #include "webserverevent.hpp"
 #include "log.hpp"
 #include "singleton.hpp"
@@ -61,6 +61,15 @@ protected:
     */
     void OnUpdate();
 
+static void CB_WiFiStationConnected(WiFiEvent_t event, WiFiEventInfo_t info);
+    void WiFiStationConnected(WiFiEvent_t event, WiFiEventInfo_t info);
+
+static void CB_WiFiGotIP(WiFiEvent_t event, WiFiEventInfo_t info);
+    void WiFiGotIP(WiFiEvent_t event, WiFiEventInfo_t info);
+
+static void CB_WiFiStationDisconnected(WiFiEvent_t event, WiFiEventInfo_t info);
+    void WiFiStationDisconnected(WiFiEvent_t event, WiFiEventInfo_t info);
+
 private:
 
     /**
@@ -87,7 +96,9 @@ private:
      */
     AsyncWebServer _server;
 
-    AsyncTimer _t1s;
+    CTimer _t1s;
+
+    CTimer _t30s;
 
     /**
      * @brief Log Controller
@@ -115,7 +126,7 @@ private:
      */
     void _unSubscribe (CWebServerEvent* pSubscriber);
     void OnTimer1S ();
-    static void OnTimer1SCB ();
+    void OnTimer30S ();
     static String GetToken(AsyncWebServerRequest *request);
 };
 

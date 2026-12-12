@@ -24,6 +24,7 @@
 #ifndef AUDIO_HPP
 #define AUDIO_HPP
 
+#include <Preferences.h>
 #include <AudioTools.h>
 #include <AudioTools/AudioLibs/AudioRealFFT.h>
 #include <AudioTools/Disk/AudioSourceLittleFS.h>
@@ -34,6 +35,7 @@
 #include "app.hpp"
 #include "singleton.hpp"
 #include "AudioConfigLocal.hpp"
+#include <mutex>
 
 
 // A/D Converter PINs
@@ -95,7 +97,19 @@ public:
      * 
      * @param pSound : the sound name
      */
-    void Play(const String& pSound);
+    void Play(const String& pSound, float pVolume);
+
+    /**
+     * @brief Return the wav player status
+     * 
+     * @return true if currently playing Wav
+     * @return false if player is idle
+     */
+    bool IsPlaying ();
+
+    float Get1750Threshold();
+
+    void Set1750Threshold(const float& pThreshold);
 
 protected:
 
@@ -120,16 +134,20 @@ private:
     BufferedStream _mixerIn2;
     AudioRealFFT _fft;
     MultiOutput _multiOutput;
-    CircularBuffer <AudioFFTResult,10> _FFTBuf;
+    CircularBuffer <AudioFFTResult,3> _FFTBuf;
     WAVDecoder _decoder;
     AudioSourceLittleFS _source;
     AudioPlayer _player;
     StreamCopy _inCopier;
     StreamCopy _ctcss_copier;
+    Preferences _config;
 
     bool _CTCSSEnabled;
     bool _audio_ok;
-    float _mag_ref;
+    float _mag_threshold;
+    float _1750_hyst;
+    bool _is_playing;
+    std::recursive_mutex _mutex;
     std::map <String, File> _catalog;
     static void fftResultCB (AudioFFTBase &fft);
     void fftResult(AudioFFTBase &fft);
