@@ -44,12 +44,12 @@ namespace
     _mixerIn2(_mixer,1),
     _mixerIn3(_mixer,2),
     _multiOutput(_mixerIn1,_fft),
+    _tone(_info.sample_rate),
     _source("/wav",".wav"),
     _player(_source,_mixerIn2,_decoder),
     _inCopier(_multiOutput, _in, 1024),
     _ctcss_copier(_mixerIn3,_ctcss),
     _mag_threshold(30.0),
-    _1750_hyst(100.0),
     _CTCSSEnabled(false),
     _audio_ok(false),
     _player_ok(false),
@@ -100,8 +100,9 @@ namespace
     //
     auto tcfg = _fft.defaultConfig();
     tcfg.copyFrom(_info);
-    tcfg.length = 512;
-    tcfg.window_function = new BufferedWindow(new Hamming());
+    tcfg.length = CToneDetector::FFT_LENGTH;
+    tcfg.stride = CToneDetector::FFT_STRIDE;
+    tcfg.window_function = new BufferedWindow(new Hann()); // Needed by CToneDetector
     tcfg.callback = CAudio::fftResultCB;
     if (!_fft.begin(tcfg))
     {
@@ -155,25 +156,18 @@ namespace
 bool CAudio::Is1750Detected ()
 {
   std::lock_guard<std::recursive_mutex> lock(_mutex);
-  if (!_audio_ok) return false;
+  return _audio_ok && _tone.Detected();
+}
 
-  // If there is not enough data in buffer, return false
-  if (_FFTBuf.size() <3 ) return false;
+/*****************************************************************************/
 
-  // Parsing FFT buffer to detect 1750 Hz tone
-  using index_t = decltype(_FFTBuf)::index_t;
-	for (index_t i = 0; i < _FFTBuf.size(); i++)
-  {
-    _log->Message("Freq = " + String(_FFTBuf[i].frequency) + " Magnitude = "+ String(_FFTBuf[i].magnitude),true,CLog::VERBOSE);
-    if (
-      (_FFTBuf[i].frequency < (1750.0 + _1750_hyst)) &&
-      (_FFTBuf[i].frequency > (1750.0 - _1750_hyst)) &&
-      (_FFTBuf[i].magnitude > _mag_threshold))
-    {
-      return true;
-    }
-	}
-  return false;
+String CAudio::Get1750Status ()
+{
+  std::lock_guard<std::recursive_mutex> lock(_mutex);
+  return "Tone Freq = " + String(_tone.Frequency()) +
+    " Purity = " + String(_tone.Purity()) +
+    " Level = " + String(_tone.Level()) +
+    " Detected = " + String(_tone.Detected() ? 1 : 0);
 }
 
 /*****************************************************************************/
@@ -189,21 +183,7 @@ void CAudio::fftResultCB(AudioFFTBase &fft)
 void CAudio::fftResult(AudioFFTBase &fft)
 {
   std::lock_guard<std::recursive_mutex> lock(_mutex);
-  AudioFFTResult TopScore;
-  TopScore.magnitude= 0.0;
-  TopScore.frequency= 0.0;
-  AudioFFTResult Score[5];
-  fft.resultArray(Score);
-  for (AudioFFTResult Line : Score)
-  {
-    if (Line.magnitude > TopScore.magnitude)
-    {
-      TopScore.frequency = Line.frequency;
-      TopScore.magnitude = Line.magnitude;
-    }
-  }
-  // Fill FFT Circular Buffer with new result
-  _FFTBuf.push(TopScore);
+  _tone.Update([&fft](int pBin) { return fft.magnitudeFast(pBin); }, _mag_threshold);
 }
 
 /*****************************************************************************/
