@@ -22,6 +22,7 @@
  */
 
 #include <atomic>
+#include <driver/gpio.h>
 #include <esp_timer.h>
 
 #include "txguard.hpp"
@@ -51,7 +52,8 @@ namespace
 
 void TxGuard::Init()
 {
-    digitalWrite(PTT, LOW);
+    // Level set before the output is enabled: digitalWrite() refuses a pin not configured yet
+    gpio_set_level((gpio_num_t)PTT, 0);
     pinMode(PTT, OUTPUT);
     digitalWrite(PTT, LOW);
 }
