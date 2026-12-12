@@ -42,7 +42,7 @@ CStreamer::CStreamer () :
     _state(STOPPED)
 {
     _log = CLog::Create();
-    _tap = &CAudio::Create()->GetTap();
+    _tap = CAudioTap::Create();
 
     Preferences storage;
     if (storage.begin("stream", true))
