@@ -36,6 +36,7 @@
 #include "audio.hpp"
 #include "rssi.hpp"
 #include "webserverevent.hpp"
+#include "audiotap.hpp"
 #include "setting.hpp"
 #include "txguard.hpp"
 
