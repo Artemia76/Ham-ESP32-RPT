@@ -34,12 +34,12 @@ CWebServer::CWebServer () :
     _ssid (WIFI_SSID),
     _password (WIFI_PASSWORD),
     _initialized(false),
+    _serverStarted(false),
     _t1s(1000,std::bind(&CWebServer::OnTimer1S, this)),
     _t30s(30000,std::bind(&CWebServer::OnTimer30S, this))
 {
     _log = CLog::Create();
     _log->Message ("Starting WebServer... ");
-    int cnt = 0;
     if(!LittleFS.begin())
     {
         _log->Message ("LittleFS Mounting Error...");
@@ -60,30 +60,14 @@ CWebServer::CWebServer () :
     WiFi.disconnect(true);
     delay (1000);
 
-    WiFi.onEvent(CB_WiFiStationConnected, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_CONNECTED);
-    WiFi.onEvent(CB_WiFiGotIP, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_GOT_IP);
-    WiFi.onEvent(CB_WiFiStationDisconnected, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
-
-    WiFi.begin(_ssid, _password);
-    _log->Message ("Connecting to " + String(_ssid) + " ...");
-
-    /*while (WiFi.status() != WL_CONNECTED)
-    {
-        _log->Message (".", false);
-        delay(500);
-        cnt++;
-        if (cnt > 10)
-        {
-            _log->Message("Failed to connect WiFi");
-            return;
-        }
-
-    // Print local IP address and start web server
-    _log->Message ("\n");
-    _log->Message ("WiFi connected.");
-    _log->Message ("IP address: " + WiFi.localIP().toString());
-    _log->Message ("Wifi Channel: " + String(WiFi.channel()));
-    */
+    // Handlers capture this: CWebServer::Create() must not be called from another
+    // task before the constructor has returned
+    WiFi.onEvent([this](WiFiEvent_t event, WiFiEventInfo_t info) { WiFiStationConnected(event, info); },
+        WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_CONNECTED);
+    WiFi.onEvent([this](WiFiEvent_t event, WiFiEventInfo_t info) { WiFiGotIP(event, info); },
+        WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_GOT_IP);
+    WiFi.onEvent([this](WiFiEvent_t event, WiFiEventInfo_t info) { WiFiStationDisconnected(event, info); },
+        WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
 
     //--------------------------------------------SERVER
     _server.on("/login.html", HTTP_GET, [](AsyncWebServerRequest *request)
@@ -291,10 +275,13 @@ CWebServer::CWebServer () :
         }
         request->send(200);
     });
-    //_server.begin();
 
+    // Routes are ready: connect, the server starts on the first IP address
+    WiFi.setAutoReconnect(true);
+    _log->Message ("Connecting to " + String(_ssid) + " ...");
+    WiFi.begin(_ssid, _password);
+    WiFi.setSleep(false);
     _initialized = true;
-    //_log->Message ("Server Online.");
 }
 
 /*****************************************************************************/
@@ -305,21 +292,9 @@ CWebServer::~CWebServer ()
 }
 
 /*************************************************************************** */
-void CWebServer::CB_WiFiStationConnected(WiFiEvent_t event, WiFiEventInfo_t info)
-{
-    CWebServer::Create()->WiFiStationConnected(event, info);
-}
-
-/*************************************************************************** */
 void CWebServer::WiFiStationConnected(WiFiEvent_t event, WiFiEventInfo_t info)
 {
     _log->Message ("WiFi connected.");
-}
-
-/*************************************************************************** */
-void CWebServer::CB_WiFiGotIP(WiFiEvent_t event, WiFiEventInfo_t info)
-{
-    CWebServer::Create()->WiFiGotIP(event, info);
 }
 
 /*************************************************************************** */
@@ -327,22 +302,19 @@ void CWebServer::WiFiGotIP(WiFiEvent_t event, WiFiEventInfo_t info)
 {
     _log->Message ("IP address: " + WiFi.localIP().toString());
     _log->Message ("Wifi Channel: " + String(WiFi.channel()));
-    _log->Message ("Restarting Web Server.");
-    _server.begin();
-}
-
-/*************************************************************************** */
-void CWebServer::CB_WiFiStationDisconnected(WiFiEvent_t event, WiFiEventInfo_t info)
-{
-    CWebServer::Create()->WiFiStationDisconnected(event, info);
+    // The listening socket survives WiFi losses: start it only once
+    if (!_serverStarted)
+    {
+        _server.begin();
+        _serverStarted = true;
+        _log->Message ("Server Online.");
+    }
 }
 
 /*************************************************************************** */
 void CWebServer::WiFiStationDisconnected(WiFiEvent_t event, WiFiEventInfo_t info)
 {
     _log->Message ("WiFi lost connection. Reason: "+ String(info.wifi_sta_disconnected.reason));
-    WiFi.disconnect(true);
-    _server.end();
 }
 
 /*****************************************************************************/
@@ -369,7 +341,7 @@ void CWebServer::OnTimer30S()
     if (!WiFi.isConnected())
     {
         _log->Message ("WiFi Trying to reconnect...");
-        WiFi.begin(_ssid, _password);
+        WiFi.reconnect();
     }
 }
 
