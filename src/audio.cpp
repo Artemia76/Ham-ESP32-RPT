@@ -40,13 +40,14 @@ namespace
     _ctcss(_ctcss_sine),
     _outCopy(_out, streamCB),
     _mixer(_outCopy, 3),
-    _mixerIn1(1024,_mixer),
-    _mixerIn2(1024,_mixer),
+    _mixerIn1(_mixer,0),
+    _mixerIn2(_mixer,1),
+    _mixerIn3(_mixer,2),
     _multiOutput(_mixerIn1,_fft),
     _source("/wav",".wav"),
     _player(_source,_mixerIn2,_decoder),
     _inCopier(_multiOutput, _in, 1024),
-    _ctcss_copier(_mixer,_ctcss),
+    _ctcss_copier(_mixerIn3,_ctcss),
     _mag_threshold(30.0),
     _1750_hyst(100.0),
     _CTCSSEnabled(false),
@@ -134,7 +135,8 @@ namespace
     //
     // Configure Mixer
     //
-    if (!_mixer.begin(1024))
+    _mixer.setAutoIndex(false); // Each source writes to its own input
+    if (!_mixer.begin(2048))
     {
       _log->Message("Failed : Unable to set mixer");
       return;
@@ -259,12 +261,11 @@ void CAudio::OnUpdate()
     // Audio Processing
     _inCopier.copy();
     _player.copy();
-    _ctcss_copier.copy();
 
-    if (_mixer.size() > 0)
-    {
-      _mixer.flushMixer();
-    }
+    // The received audio sets the pace: the other inputs always get the same length
+    _mixerIn2.Silence(_mixerIn2.Missing(_mixerIn1));
+    _ctcss_copier.copyBytes(_mixerIn3.Missing(_mixerIn1));
+    _mixer.flushMixer();
 }
 
 /*****************************************************************************/
