@@ -47,13 +47,24 @@ CRepeater::CRepeater() :
     _end_message("end.wav"),
     _beep("beep.wav"),
     _t1s(1000,std::bind(&CRepeater::OnTimer1S,this)),
-    _t500ms(500,std::bind(&CRepeater::OnTimer500ms,this))
+    _t500ms(500,std::bind(&CRepeater::OnTimer500ms,this)),
+    _tRSSI(RSSI_PERIOD_MS,std::bind(&CRepeater::OnTimerRSSI,this)),
+    _ina219_errors(0),
+    _ina219_retry(0),
+    _cdSince(0),
+    _dirty(false),
+    _dirtySince(0),
+    _restart(false),
+    _maintenance(false),
+    _restartAt(0)
 
 {
   _log = CLog::Create();
   _log->Message("Starting Repeater... ");
+  _commands = xQueueCreate(16, sizeof(Setting));
 
   _audio = CAudio::Create();
+  _mag = _audio->Get1750Threshold();
   _lastCD = _CD;
 
   //
@@ -62,12 +73,12 @@ CRepeater::CRepeater() :
   pinMode(RX_LED, OUTPUT);
   pinMode(TX_LED, OUTPUT);
   pinMode(ANNONCE_BTN, INPUT_PULLUP);
-  pinMode(PTT, OUTPUT);
   
   // Initialize the INA219.
   // By default the initialization will use the largest range (32V, 2A).  However
   // you can call a setCalibration function to change this range (see comments).
   Wire.begin();
+  Wire.setTimeOut(10); // Do not hold the audio loop if the bus is stuck
   if (! _ina219.begin())
   {
     _log->Message("Failed to find INA219 chip SDA="+ String(SDA) + " SDL=" +String(SCL));
@@ -80,9 +91,9 @@ CRepeater::CRepeater() :
 
   // Load Config
   _config.begin("repeater",false);
-  _enabled = _config.getBool("Enabled","true");
-  _squelch = _config.getInt("Squelch",6);
-  _TOT = _config.getInt("TOT",180);
+  _enabled = _config.getBool("Enabled",true);
+  _squelch = Clamp(_config.getInt("Squelch",6), SQUELCH_MIN, SQUELCH_MAX);
+  _TOT = Clamp(_config.getInt("TOT",180), TOT_MIN, TOT_MAX);
   _StartVol = _config.getFloat("StartVol",1.0);
   _RBVol = _config.getFloat("RBVol",1.0);
   _EndVol = _config.getFloat("EndVol",1.0);
@@ -141,19 +152,19 @@ void CRepeater::OnTimer1S()
   {
     case IDLE:
     {
-      if (_audio->Is1750Detected() && _CD)
-      {
-        Actions(START_TX);
-        _counter = 0;
-      }
+      // Left as soon as a call is detected, see OnUpdate()
       break;
     }
     case START_TX:
     {
-      //_counter ++;
       if (!_audio->Is1750Detected() && !_CD)
       {
         Actions(ANNONCE_DEB);
+      }
+      else if (++_counter >= START_TX_TIMEOUT_S)
+      {
+        _log->Message("Carrier still present, call cancelled");
+        Actions(IDLE);
       }
       break;
     }
@@ -200,6 +211,12 @@ void CRepeater::OnTimer1S()
     " RSSI V = " +String(_RSSI.V) +
     " TOT Timer = " + String(_TOT_Counter) +
     " Squelch = " + String(_squelch),true, CLog::VERBOSE);
+
+  CToneDetector tone = _audio->Get1750Tone();
+  _log->Message("Tone Freq = " + String(tone.Frequency()) +
+    " Purity = " + String(tone.Purity()) +
+    " Level = " + String(tone.Level()) +
+    " Detected = " + String((int)tone.Detected()),true, CLog::VERBOSE);
 }
 
 /*****************************************************************************/
@@ -209,6 +226,7 @@ void CRepeater::Actions(const Steps& pStep)
   std::lock_guard<std::recursive_mutex> lock(_mutex);
   _counter = 0;
   if (!_enabled) return;
+  if (_maintenance && pStep != IDLE) return;
   switch (pStep)
   {
     case IDLE:
@@ -216,7 +234,8 @@ void CRepeater::Actions(const Steps& pStep)
       _log->Message("IDLE");
       _audio->SetVolume(0,0.0);
       _audio->SetVolume(2,0.0);
-      digitalWrite(PTT,LOW);
+      TxGuard::SetPTT(false);
+      CAudioTap::Create()->SetTransmitting(false);
       break;
     }
     case START_TX:
@@ -229,7 +248,8 @@ void CRepeater::Actions(const Steps& pStep)
     {
       _log->Message("Start Message");
       // switch to TX
-      digitalWrite(PTT,HIGH);
+      TxGuard::SetPTT(true);
+      CAudioTap::Create()->SetTransmitting(true);
       //mute input sound still playing welcome
       _audio->SetVolume(0,0.0);
       if ( _audio->IsCTCSSEnabled()) _audio->SetVolume(2,CTCSS_LVL);
@@ -273,6 +293,27 @@ void CRepeater::Actions(const Steps& pStep)
 void CRepeater::OnUpdate()
 {
   std::lock_guard<std::recursive_mutex> lock(_mutex);
+
+  if (TxGuard::TakeTripped())
+  {
+    _log->Message("Main loop was stalled, transmitter released", CLog::ERROR);
+    Actions(IDLE);
+  }
+
+  // Commands from the web interface
+  Setting setting;
+  while (xQueueReceive(_commands, &setting, 0) == pdTRUE) Apply(setting);
+
+  if (_restart && (int32_t)(millis() - _restartAt) >= 0)
+  {
+    ESP.restart();
+  }
+
+  // Flash writes freeze both cores: wait to be off the air and for the end of changes
+  if (_dirty && _step == IDLE && millis() - _dirtySince >= 1000) SaveConfig();
+
+  _tRSSI.Update();
+
   if (_enabled)
   {
     // Manual trig Repeater through button
@@ -282,14 +323,14 @@ void CRepeater::OnUpdate()
       Actions(START_TX);
     }
     _lastState = _currentState;
+
+    // 1750 Hz call: checked in each loop, not to miss a short one
+    if (_step == IDLE && _CD && _audio->Is1750Detected())
+    {
+      Actions(START_TX);
+    }
     
-    // Read RSSI and if threshold, play a K
-    if (_ina219_ok)
-      _RSSI = _rssi2signal.getByVoltage(_ina219.getBusVoltage());
-
     // Carriage Detect Management
-    _CD = (_RSSI.S >= _squelch);
-
     if (_CD != _lastCD)
     {
       // only work when repeater active
@@ -336,13 +377,23 @@ String CRepeater::onGet(const String& pCommand, const String& pData)
   {
     Result = String(_RSSI.S);
   }
+  else if (pCommand == "Tone")
+  {
+    CToneDetector tone = _audio->Get1750Tone();
+    JsonDocument json;
+    json["freq"] = (int)lroundf(tone.Frequency());
+    json["purity"] = (int)lroundf(tone.Purity() * 100.0f);
+    json["level"] = (int)lroundf(tone.Level());
+    json["detected"] = tone.Detected();
+    serializeJson(json, Result);
+  }
   else if (pCommand == "Config")
   {
     JsonDocument json;
     json["state"] =  _enabled;
     json["squelch"] = _squelch;
     json["tot"] = _TOT;
-    json["mag"] = _audio->Get1750Threshold();
+    json["mag"] = _mag;
     json["StartVol"] = (int)(_StartVol*100.0);
     json["RBVol"] = (int)(_RBVol*100.0);
     json["EndVol"] = (int)(_EndVol*100.0);
@@ -353,63 +404,157 @@ String CRepeater::onGet(const String& pCommand, const String& pData)
 
 /*****************************************************************************/
 
-void CRepeater::onSet(const String& pCommand, const String& pData)
+bool CRepeater::onSet(const String& pCommand, const String& pData)
+{
+  Setting setting;
+  if (!ParseSetting(pCommand.c_str(), pData.c_str(), setting)) return false;
+  return xQueueSend(_commands, &setting, 0) == pdTRUE;
+}
+
+/*****************************************************************************/
+
+void CRepeater::Apply(const Setting& pSetting)
+{
+  switch (pSetting.id)
+  {
+    case Setting::ENABLE:
+    {
+      // Actions() is ignored when disabled: go to IDLE before
+      if (!pSetting.value) Actions(IDLE);
+      _enabled = pSetting.value;
+      break;
+    }
+    case Setting::SQUELCH:
+    {
+      _squelch = pSetting.value;
+      break;
+    }
+    case Setting::MAG:
+    {
+      _mag = pSetting.value;
+      _audio->Set1750Threshold(_mag);
+      break;
+    }
+    case Setting::TOT:
+    {
+      _TOT = pSetting.value;
+      break;
+    }
+    case Setting::START_VOL:
+    {
+      _StartVol = pSetting.value / 100.0f;
+      break;
+    }
+    case Setting::RB_VOL:
+    {
+      _RBVol = pSetting.value / 100.0f;
+      break;
+    }
+    case Setting::END_VOL:
+    {
+      _EndVol = pSetting.value / 100.0f;
+      break;
+    }
+    case Setting::TEST:
+    {
+      Actions(START_TX);
+      return;
+    }
+    case Setting::RESTART:
+    {
+      // Release the transmitter and let the HTTP answer go before restarting
+      Actions(IDLE);
+      if (_dirty) SaveConfig();
+      _enabled = false;
+      _restart = true;
+      _restartAt = millis() + 1000;
+      return;
+    }
+  }
+  _log->Message("Setting " + String((int)pSetting.id) + " = " + String(pSetting.value), CLog::DEBUG);
+  _dirty = true;
+  _dirtySince = millis();
+}
+
+/*****************************************************************************/
+
+bool CRepeater::EnterMaintenance()
 {
   std::lock_guard<std::recursive_mutex> lock(_mutex);
-  if (pCommand == "Rep")
+  if (_step != IDLE || _restart) return false;
+  _maintenance = true;
+  TxGuard::SetPTT(false);
+  return true;
+}
+
+/*****************************************************************************/
+
+void CRepeater::LeaveMaintenance()
+{
+  std::lock_guard<std::recursive_mutex> lock(_mutex);
+  _maintenance = false;
+}
+
+/*****************************************************************************/
+
+void CRepeater::RequestRestart()
+{
+  Setting setting = {Setting::RESTART, 1};
+  xQueueSend(_commands, &setting, portMAX_DELAY);
+}
+
+/*****************************************************************************/
+
+void CRepeater::SaveConfig()
+{
+  // NVS skips the values which did not change
+  _config.putBool("Enabled", _enabled);
+  _config.putInt("Squelch", _squelch);
+  _config.putInt("TOT", _TOT);
+  _config.putFloat("StartVol", _StartVol);
+  _config.putFloat("RBVol", _RBVol);
+  _config.putFloat("EndVol", _EndVol);
+  _audio->Save1750Threshold();
+  _dirty = false;
+}
+
+/*****************************************************************************/
+
+void CRepeater::OnTimerRSSI()
+{
+  if (_ina219_ok)
   {
-    if (pData == "true")
+    float voltage = _ina219.getBusVoltage();
+    if (_ina219.getLastError() == 0)
     {
-      _enabled=true;
+      _ina219_errors = 0;
+      _RSSI = _rssi2signal.getByVoltage(voltage);
     }
-    else if (pData == "false")
+    else if (++_ina219_errors >= INA219_MAX_ERRORS)
     {
-      Actions(IDLE);
-      _enabled=false;
+      _log->Message("INA219 lost, carrier detection disabled", CLog::ERROR);
+      _ina219_ok = false;
+      _ina219_retry = millis();
+      _RSSI = RSSIData();
     }
-    _config.putBool("Enabled",_enabled);
   }
-  else if (pCommand == "Sql")
+  else if (millis() - _ina219_retry >= INA219_RETRY_MS)
   {
-    _squelch = pData.toInt();
-    _config.putInt("Squelch", _squelch);
-    _log->Message("Squelch change to " + String(_squelch), CLog::DEBUG);
+    _ina219_retry = millis();
+    _ina219_errors = 0;
+    _ina219_ok = _ina219.begin();
+    if (_ina219_ok) _log->Message("INA219 found");
   }
-  else if (pCommand == "Mag")
+
+  // Carriage Detect changes only if the level is stable
+  bool carrier = (_RSSI.S >= _squelch);
+  if (carrier == _CD)
   {
-    _audio->Set1750Threshold(pData.toFloat());
-    _log->Message("1750 Detection Magnitude change to " + String(_audio->Get1750Threshold()), CLog::DEBUG);
+    _cdSince = millis();
   }
-  else if (pCommand == "TOT")
+  else if (millis() - _cdSince >= (carrier ? CD_ON_DELAY_MS : CD_OFF_DELAY_MS))
   {
-    _TOT = pData.toInt();
-    _config.putInt("TOT", _TOT);
-    _log->Message("TOT change to " + String(_TOT) + " seconds", CLog::DEBUG);
-  }
-  else if (pCommand == "StartVol")
-  {
-    _StartVol = (float)(pData.toInt())/100.0;
-    _config.putFloat("StartVol", _StartVol);
-    _log->Message("Start Announce volume change to " + String((int)(_StartVol * 100)) + " %", CLog::DEBUG);
-  }
-  else if (pCommand == "RBVol")
-  {
-    _RBVol = (float)(pData.toInt())/100.0;
-    _config.putFloat("RBVol", _RBVol);
-    _log->Message("Roger Beep volume change to " + String((int)(_RBVol * 100)) + " %", CLog::DEBUG);
-  }
-  else if (pCommand == "EndVol")
-  {
-    _EndVol = (float)(pData.toInt())/100.0;
-    _config.putFloat("EndVol", _EndVol);
-    _log->Message("End Announce volume change to " + String((int)(_EndVol * 100)) + " %", CLog::DEBUG);
-  }
-  else if (pCommand == "Test")
-  {
-    Actions(START_TX);
-  }
-  else if (pCommand == "Restart")
-  {
-    ESP.restart();
+    _CD = carrier;
+    _cdSince = millis();
   }
 }

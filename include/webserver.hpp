@@ -25,6 +25,7 @@
 #define WEBSERVER_HPP
 
 #include <ESPAsyncWebServer.h>
+#include <atomic>
 #include <vector>
 #include <WiFi.h>
 
@@ -33,6 +34,7 @@
 #include "webserverevent.hpp"
 #include "log.hpp"
 #include "singleton.hpp"
+#include "usermanager.hpp"
 
 
 /**
@@ -52,6 +54,31 @@ class CWebServer : public CSingleTon<CWebServer>, CAppEvent
     friend class CSingleTon<CWebServer>;
 public:
 
+    /**
+     * @brief True once the HTTP server has been started
+     */
+    bool IsOnline() const { return _serverStarted; }
+
+    /**
+     * @brief Connect to the WiFi, once every module able to answer requests is ready
+     */
+    void Start();
+
+    /// Value of a POST parameter, empty if missing
+    static String Param(AsyncWebServerRequest *request, const char* pName);
+    static void SendJson(AsyncWebServerRequest *request, const JsonDocument& pJson, int pCode = 200);
+    static void SendStatus(AsyncWebServerRequest *request, int pCode, const char* pError);
+
+    /**
+     * @brief Check the session and its role
+     * @return 200 if allowed, else the HTTP code to answer and its message
+     */
+    static int CheckAccess(AsyncWebServerRequest *request, UserRole pRole, const char*& pError);
+
+    /**
+     * @brief Check the session and its role, answers the request if refused
+     */
+    static bool Require(AsyncWebServerRequest *request, UserRole pRole);
 
 protected:
 
@@ -61,13 +88,10 @@ protected:
     */
     void OnUpdate();
 
-static void CB_WiFiStationConnected(WiFiEvent_t event, WiFiEventInfo_t info);
     void WiFiStationConnected(WiFiEvent_t event, WiFiEventInfo_t info);
 
-static void CB_WiFiGotIP(WiFiEvent_t event, WiFiEventInfo_t info);
     void WiFiGotIP(WiFiEvent_t event, WiFiEventInfo_t info);
 
-static void CB_WiFiStationDisconnected(WiFiEvent_t event, WiFiEventInfo_t info);
     void WiFiStationDisconnected(WiFiEvent_t event, WiFiEventInfo_t info);
 
 private:
@@ -112,6 +136,7 @@ private:
 
     // Init State
     bool _initialized;
+    std::atomic<bool> _serverStarted;
     /**
      * @brief Suscribe to webserver events
      * 
@@ -127,6 +152,12 @@ private:
     void _unSubscribe (CWebServerEvent* pSubscriber);
     void OnTimer1S ();
     void OnTimer30S ();
+    static String GetToken(AsyncWebServerRequest *request);
+
+    /// Send a page, or the recovery page if the web files are missing
+    static void SendPage(AsyncWebServerRequest *request, const char* pPath);
+
+    AsyncRateLimitMiddleware _loginLimit;
 };
 
 #endif //WEBSERVER_HPP

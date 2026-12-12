@@ -24,70 +24,213 @@
 #include <algorithm>
 #include <LittleFS.h>
 #include <AsyncTCP.h>
+#include <ArduinoJson.h>
+#include <ESPmDNS.h>
+#include <esp_heap_caps.h>
+#include <esp_timer.h>
 
 #include "webserver.hpp"
 #include "env.hpp"
+#include "ota.hpp"
+#include "usermanager.hpp"
+#include "repeater.hpp"
+#include "streamer.hpp"
+#include "txguard.hpp"
+
+#ifndef FW_VERSION
+#define FW_VERSION "unknown"
+#endif
+
+// env.hpp files older than this setting do not define it
+#ifndef WIFI_HOSTNAME
+#define WIFI_HOSTNAME "ham-esp32-rpt"
+#endif
 
 CWebServer::CWebServer () :
     _server (80),
     _ssid (WIFI_SSID),
     _password (WIFI_PASSWORD),
     _initialized(false),
+    _serverStarted(false),
     _t1s(1000,std::bind(&CWebServer::OnTimer1S, this)),
     _t30s(30000,std::bind(&CWebServer::OnTimer30S, this))
 {
     _log = CLog::Create();
     _log->Message ("Starting WebServer... ");
-    int cnt = 0;
     if(!LittleFS.begin())
     {
-        _log->Message ("LittleFS Mounting Error...");
-        return;
+        // Go on: the web files can be sent again from the recovery page
+        _log->Message ("LittleFS Mounting Error...", CLog::ERROR);
     }
 
-    File root =  LittleFS.open("/web");
-    File file  = root.openNextFile();
+    // Setup Wifi (the host name is only read when the station interface starts)
+    WiFi.setHostname(WIFI_HOSTNAME);
 
-    while(file)
-    {
-        _log->Message ("file: " + String(file.name()));
-        file.close();
-        file = root.openNextFile();
-    }
-
-    // Setup Wifi
-    WiFi.disconnect(true);
-    delay (1000);
-
-    //WiFi.onEvent(CB_WiFiStationConnected, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_CONNECTED);
-    //WiFi.onEvent(CB_WiFiGotIP, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_GOT_IP);
-    //WiFi.onEvent(CB_WiFiStationDisconnected, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
-
-    //WiFi.begin(_ssid, _password);
-    _log->Message ("Connecting to " + String(_ssid) + " ...");
-
-    /*while (WiFi.status() != WL_CONNECTED)
-    {
-        _log->Message (".", false);
-        delay(500);
-        cnt++;
-        if (cnt > 10)
-        {
-            _log->Message("Failed to connect WiFi");
-            return;
-        }
-
-    // Print local IP address and start web server
-    _log->Message ("\n");
-    _log->Message ("WiFi connected.");
-    _log->Message ("IP address: " + WiFi.localIP().toString());
-    _log->Message ("Wifi Channel: " + String(WiFi.channel()));
-    */
+    // Handlers capture this: CWebServer::Create() must not be called from another
+    // task before the constructor has returned
+    WiFi.onEvent([this](WiFiEvent_t event, WiFiEventInfo_t info) { WiFiStationConnected(event, info); },
+        WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_CONNECTED);
+    WiFi.onEvent([this](WiFiEvent_t event, WiFiEventInfo_t info) { WiFiGotIP(event, info); },
+        WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_GOT_IP);
+    WiFi.onEvent([this](WiFiEvent_t event, WiFiEventInfo_t info) { WiFiStationDisconnected(event, info); },
+        WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
 
     //--------------------------------------------SERVER
-    _server.on("/",HTTP_GET, [](AsyncWebServerRequest *request)
+    _server.on("/login.html", HTTP_GET, [](AsyncWebServerRequest *request)
     {
-        request->send(LittleFS, "/web/index.html", "text/html");
+        SendPage(request, "/web/login.html");
+    });
+
+    _server.on("/", HTTP_GET, [](AsyncWebServerRequest *request)
+    {
+        SessionInfo session;
+        if (!CUserManager::Create()->validateSession(GetToken(request), session))
+        {
+            request->redirect("/login.html");
+            return;
+        }
+        SendPage(request, "/web/index.html");
+    });
+
+    COta::Create()->Register(_server);
+
+    // Slow down password guessing
+    _loginLimit.setMaxRequests(10);
+    _loginLimit.setWindowSize(60);
+
+    _server.on("/auth/login", HTTP_POST, [](AsyncWebServerRequest *request)
+    {
+        String token;
+        if (CUserManager::Create()->authenticate(Param(request, "username"), Param(request, "password"), token))
+        {
+            AsyncWebServerResponse *response = request->beginResponse(200, "application/json", "{\"status\":\"ok\"}");
+            response->addHeader("Set-Cookie", "session=" + token + "; Path=/; HttpOnly; SameSite=Strict");
+            request->send(response);
+        }
+        else
+        {
+            SendStatus(request, 401, "Unauthorized");
+        }
+    }).addMiddleware(&_loginLimit);
+
+    _server.on("/auth/logout", HTTP_POST, [](AsyncWebServerRequest *request)
+    {
+        CUserManager::Create()->logout(GetToken(request));
+        AsyncWebServerResponse *response = request->beginResponse(200, "application/json", "{\"status\":\"ok\"}");
+        response->addHeader("Set-Cookie", "session=; Path=/; Max-Age=0");
+        request->send(response);
+    });
+
+    _server.on("/auth/status", HTTP_GET, [](AsyncWebServerRequest *request)
+    {
+        JsonDocument json;
+        SessionInfo session;
+        json["authenticated"] = CUserManager::Create()->validateSession(GetToken(request), session);
+        json["hostname"] = WIFI_HOSTNAME; // Also shown on the login page
+        if (json["authenticated"])
+        {
+            json["username"] = session.username;
+            json["role"] = CUserManager::Create()->roleToString(session.role);
+            json["mustChangePassword"] = session.mustChangePassword;
+            json["version"] = FW_VERSION;
+        }
+        SendJson(request, json);
+    });
+
+    // Change its own password, the only thing allowed with the default one
+    _server.on("/auth/password", HTTP_POST, [](AsyncWebServerRequest *request)
+    {
+        SessionInfo session;
+        CUserManager* users = CUserManager::Create();
+        if (!users->validateSession(GetToken(request), session))
+        {
+            SendStatus(request, 401, "Unauthorized");
+            return;
+        }
+        if (!users->checkPassword(session.username, Param(request, "current")))
+        {
+            SendStatus(request, 403, "Wrong password");
+            return;
+        }
+        bool ok = users->updateUserPassword(session.username, Param(request, "password"));
+        SendStatus(request, ok ? 200 : 400, "Password refused");
+    }).addMiddleware(&_loginLimit);
+
+    _server.on("/admin/users/add", HTTP_POST, [](AsyncWebServerRequest *request)
+    {
+        if (!Require(request, UserRole::ADMINISTRATOR)) return;
+        CUserManager* users = CUserManager::Create();
+        bool ok = users->addUser(Param(request, "username"), Param(request, "password"),
+            users->stringToRole(Param(request, "role")));
+        SendStatus(request, ok ? 200 : 400, "User refused");
+    });
+
+    _server.on("/admin/users/delete", HTTP_POST, [](AsyncWebServerRequest *request)
+    {
+        if (!Require(request, UserRole::ADMINISTRATOR)) return;
+        bool ok = CUserManager::Create()->removeUser(Param(request, "username"));
+        SendStatus(request, ok ? 200 : 400, "User not removed");
+    });
+
+    _server.on("/admin/users", HTTP_GET, [](AsyncWebServerRequest *request)
+    {
+        if (!Require(request, UserRole::ADMINISTRATOR)) return;
+        request->send(200, "application/json", CUserManager::Create()->getUsersJson());
+    });
+
+    _server.on("/admin/config/export", HTTP_GET, [](AsyncWebServerRequest *request)
+    {
+        if (!Require(request, UserRole::ADMINISTRATOR)) return;
+        request->send(200, "application/json", CUserManager::Create()->exportConfig());
+    });
+
+    _server.on("/admin/config/import", HTTP_POST, [](AsyncWebServerRequest *request)
+    {
+        if (!Require(request, UserRole::ADMINISTRATOR)) return;
+        bool ok = CUserManager::Create()->importConfig(Param(request, "config"));
+        SendStatus(request, ok ? 200 : 400, "Invalid configuration");
+    });
+
+    _server.on("/admin/diag", HTTP_GET, [](AsyncWebServerRequest *request)
+    {
+        if (!Require(request, UserRole::ADMINISTRATOR)) return;
+        JsonDocument json;
+        json["version"] = FW_VERSION;
+        json["uptime"] = (uint32_t)(esp_timer_get_time() / 1000000);
+        json["reset"] = (int)esp_reset_reason();
+        json["maxLoop"] = CApp::Create()->TakeMaxLoop();
+        json["freeHeap"] = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+        json["minHeap"] = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
+        json["rssiOk"] = CRepeater::Create()->IsRssiOk();
+        json["txTrips"] = TxGuard::TripCount();
+        json["wifi"] = WiFi.RSSI();
+        json["stream"]["state"] = CStreamer::Create()->StateName();
+        json["stream"]["dropped"] = CStreamer::Create()->Dropped();
+        SendJson(request, json);
+    });
+
+    _server.on("/admin/stream", HTTP_GET, [](AsyncWebServerRequest *request)
+    {
+        if (!Require(request, UserRole::ADMINISTRATOR)) return;
+        CStreamer::Config config = CStreamer::Create()->GetConfig();
+        JsonDocument json;
+        json["enabled"] = config.enabled;
+        json["host"] = config.host;
+        json["port"] = config.port;
+        json["hasToken"] = !config.token.isEmpty(); // Never sent back
+        SendJson(request, json);
+    });
+
+    _server.on("/admin/stream", HTTP_POST, [](AsyncWebServerRequest *request)
+    {
+        if (!Require(request, UserRole::ADMINISTRATOR)) return;
+        CStreamer::Config config;
+        long port = Param(request, "port").toInt();
+        config.enabled = Param(request, "enabled") == "true";
+        config.host = Param(request, "host");
+        config.port = port > 0 && port < 65536 ? port : 0;
+        config.token = Param(request, "token");
+        SendStatus(request, CStreamer::Create()->SetConfig(config) ? 200 : 400, "Invalid settings");
     });
 
     _server.on("/w3.css",HTTP_GET, [](AsyncWebServerRequest *request)
@@ -107,7 +250,12 @@ CWebServer::CWebServer () :
 
     _server.on("/get",HTTP_POST, [this](AsyncWebServerRequest *request)
     {
-        if (request->params() < 1) return;
+        if (!Require(request, UserRole::USER)) return;
+        if (request->params() < 1)
+        {
+            request->send(400);
+            return;
+        }
         String Key = request->getParam(0)->name();
         String Param = request->getParam(0)->value();
         _log->Message ("Received get Key = " + Key + " : Value = " + Param, CLog::DEBUG);
@@ -128,23 +276,35 @@ CWebServer::CWebServer () :
 
     _server.on("/set",HTTP_POST, [this](AsyncWebServerRequest *request)
     {
-        if (request->params() < 1) return;
+        if (!Require(request, UserRole::MODERATOR)) return;
+        if (request->params() < 1)
+        {
+            request->send(400);
+            return;
+        }
         String Key = request->getParam(0)->name();
         String Param = request->getParam(0)->value();
         _log->Message ("Received set Key = " + Key + " : Value = " + Param, CLog::DEBUG);
+        bool accepted = false;
         for (auto Subcriber : _subscribers)
         {
-            if (Subcriber != nullptr)
-            {
-                Subcriber->onSet(Key, Param);
-            }
+            if (Subcriber != nullptr && Subcriber->onSet(Key, Param)) accepted = true;
         }
-        request->send(200);
+        request->send(accepted ? 200 : 400);
     });
-    //_server.begin();
 
     _initialized = true;
-    //_log->Message ("Server Online.");
+}
+
+/*****************************************************************************/
+
+void CWebServer::Start ()
+{
+    // The server itself starts on the first IP address
+    WiFi.setAutoReconnect(true);
+    _log->Message ("Connecting to " + String(_ssid) + " ...");
+    WiFi.begin(_ssid, _password);
+    WiFi.setSleep(false);
 }
 
 /*****************************************************************************/
@@ -155,21 +315,9 @@ CWebServer::~CWebServer ()
 }
 
 /*************************************************************************** */
-void CWebServer::CB_WiFiStationConnected(WiFiEvent_t event, WiFiEventInfo_t info)
-{
-    CWebServer::Create()->WiFiStationConnected(event, info);
-}
-
-/*************************************************************************** */
 void CWebServer::WiFiStationConnected(WiFiEvent_t event, WiFiEventInfo_t info)
 {
     _log->Message ("WiFi connected.");
-}
-
-/*************************************************************************** */
-void CWebServer::CB_WiFiGotIP(WiFiEvent_t event, WiFiEventInfo_t info)
-{
-    CWebServer::Create()->WiFiGotIP(event, info);
 }
 
 /*************************************************************************** */
@@ -177,22 +325,28 @@ void CWebServer::WiFiGotIP(WiFiEvent_t event, WiFiEventInfo_t info)
 {
     _log->Message ("IP address: " + WiFi.localIP().toString());
     _log->Message ("Wifi Channel: " + String(WiFi.channel()));
-    _log->Message ("Restarting Web Server.");
-    _server.begin();
-}
-
-/*************************************************************************** */
-void CWebServer::CB_WiFiStationDisconnected(WiFiEvent_t event, WiFiEventInfo_t info)
-{
-    CWebServer::Create()->WiFiStationDisconnected(event, info);
+    // The listening socket survives WiFi losses: start it only once
+    if (!_serverStarted)
+    {
+        _server.begin();
+        _serverStarted = true;
+        _log->Message ("Server Online.");
+        // The mDNS responder also follows the WiFi losses by itself
+        if (MDNS.begin(WIFI_HOSTNAME) && MDNS.addService("http", "tcp", 80))
+        {
+            _log->Message ("Web interface: http://" WIFI_HOSTNAME ".local");
+        }
+        else
+        {
+            _log->Message ("mDNS Starting Error...", CLog::ERROR);
+        }
+    }
 }
 
 /*************************************************************************** */
 void CWebServer::WiFiStationDisconnected(WiFiEvent_t event, WiFiEventInfo_t info)
 {
     _log->Message ("WiFi lost connection. Reason: "+ String(info.wifi_sta_disconnected.reason));
-    WiFi.disconnect(true);
-    _server.end();
 }
 
 /*****************************************************************************/
@@ -219,7 +373,7 @@ void CWebServer::OnTimer30S()
     if (!WiFi.isConnected())
     {
         _log->Message ("WiFi Trying to reconnect...");
-        WiFi.begin(_ssid, _password);
+        WiFi.reconnect();
     }
 }
 
@@ -236,4 +390,89 @@ void CWebServer::OnUpdate()
 {
     _t1s.Update();
     _t30s.Update();
+}
+
+/*****************************************************************************/
+
+String CWebServer::GetToken(AsyncWebServerRequest *request)
+{
+    if (request->hasHeader("Cookie")) {
+        String cookie = request->header("Cookie");
+        int start = cookie.indexOf("session=");
+        if (start != -1) {
+            String token = cookie.substring(start + 8);
+            int end = token.indexOf(';');
+            if (end != -1) token = token.substring(0, end);
+            return token;
+        }
+    }
+    return "";
+}
+
+/*****************************************************************************/
+
+String CWebServer::Param(AsyncWebServerRequest *request, const char* pName)
+{
+    const AsyncWebParameter* param = request->getParam(pName, true);
+    return param != nullptr ? param->value() : String();
+}
+
+/*****************************************************************************/
+
+void CWebServer::SendJson(AsyncWebServerRequest *request, const JsonDocument& pJson, int pCode)
+{
+    String output;
+    serializeJson(pJson, output);
+    request->send(pCode, "application/json", output);
+}
+
+/*****************************************************************************/
+
+void CWebServer::SendStatus(AsyncWebServerRequest *request, int pCode, const char* pError)
+{
+    JsonDocument json;
+    json["status"] = pCode == 200 ? "ok" : "error";
+    if (pCode != 200) json["message"] = pError;
+    SendJson(request, json, pCode);
+}
+
+/*****************************************************************************/
+
+int CWebServer::CheckAccess(AsyncWebServerRequest *request, UserRole pRole, const char*& pError)
+{
+    SessionInfo session;
+    if (!CUserManager::Create()->validateSession(GetToken(request), session))
+    {
+        pError = "Unauthorized";
+        return 401;
+    }
+    if (session.mustChangePassword)
+    {
+        pError = "Password change required";
+        return 403;
+    }
+    if (session.role < pRole)
+    {
+        pError = "Forbidden";
+        return 403;
+    }
+    return 200;
+}
+
+/*****************************************************************************/
+
+bool CWebServer::Require(AsyncWebServerRequest *request, UserRole pRole)
+{
+    const char* error = nullptr;
+    int code = CheckAccess(request, pRole, error);
+    if (code != 200) SendStatus(request, code, error);
+    return code == 200;
+}
+
+/*****************************************************************************/
+
+void CWebServer::SendPage(AsyncWebServerRequest *request, const char* pPath)
+{
+    if (LittleFS.exists(pPath)) request->send(LittleFS, pPath, "text/html");
+    else request->redirect("/recovery");
 }
