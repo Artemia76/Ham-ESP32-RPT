@@ -26,6 +26,7 @@
 #include "app.hpp"
 #include "audio.hpp"
 #include "repeater.hpp"
+#include "streamer.hpp"
 #include "txguard.hpp"
 #include "usermanager.hpp"
 
@@ -42,7 +43,9 @@ void setup(void)
   Application = CApp::Create();
   CRepeater::Create();
   CUserManager::Create();
+  CStreamer::Create();
   CWebServer::Create()->Start();
+  CStreamer::Create()->Start();
   TxGuard::Start();
 }
 

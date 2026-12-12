@@ -233,6 +233,7 @@ void CRepeater::Actions(const Steps& pStep)
       _audio->SetVolume(0,0.0);
       _audio->SetVolume(2,0.0);
       TxGuard::SetPTT(false);
+      _audio->GetTap().SetTransmitting(false);
       break;
     }
     case START_TX:
@@ -246,6 +247,7 @@ void CRepeater::Actions(const Steps& pStep)
       _log->Message("Start Message");
       // switch to TX
       TxGuard::SetPTT(true);
+      _audio->GetTap().SetTransmitting(true);
       //mute input sound still playing welcome
       _audio->SetVolume(0,0.0);
       if ( _audio->IsCTCSSEnabled()) _audio->SetVolume(2,CTCSS_LVL);

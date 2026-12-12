@@ -33,6 +33,7 @@
 #include "ota.hpp"
 #include "usermanager.hpp"
 #include "repeater.hpp"
+#include "streamer.hpp"
 #include "txguard.hpp"
 
 #ifndef FW_VERSION
@@ -197,7 +198,33 @@ CWebServer::CWebServer () :
         json["rssiOk"] = CRepeater::Create()->IsRssiOk();
         json["txTrips"] = TxGuard::TripCount();
         json["wifi"] = WiFi.RSSI();
+        json["stream"]["state"] = CStreamer::Create()->StateName();
+        json["stream"]["dropped"] = CStreamer::Create()->Dropped();
         SendJson(request, json);
+    });
+
+    _server.on("/admin/stream", HTTP_GET, [](AsyncWebServerRequest *request)
+    {
+        if (!Require(request, UserRole::ADMINISTRATOR)) return;
+        CStreamer::Config config = CStreamer::Create()->GetConfig();
+        JsonDocument json;
+        json["enabled"] = config.enabled;
+        json["host"] = config.host;
+        json["port"] = config.port;
+        json["hasToken"] = !config.token.isEmpty(); // Never sent back
+        SendJson(request, json);
+    });
+
+    _server.on("/admin/stream", HTTP_POST, [](AsyncWebServerRequest *request)
+    {
+        if (!Require(request, UserRole::ADMINISTRATOR)) return;
+        CStreamer::Config config;
+        long port = Param(request, "port").toInt();
+        config.enabled = Param(request, "enabled") == "true";
+        config.host = Param(request, "host");
+        config.port = port > 0 && port < 65536 ? port : 0;
+        config.token = Param(request, "token");
+        SendStatus(request, CStreamer::Create()->SetConfig(config) ? 200 : 400, "Invalid settings");
     });
 
     _server.on("/w3.css",HTTP_GET, [](AsyncWebServerRequest *request)

@@ -26,7 +26,8 @@
  CAudio::CAudio () :
     _info(22050, 1, 16),
     _ctcss(_ctcss_sine),
-    _mixer(_out, 3),
+    _tap(_out),
+    _mixer(_tap, 3),
     _mixerIn1(1024,_mixer),
     _mixerIn2(1024,_mixer),
     _multiOutput(_mixerIn1,_fft),

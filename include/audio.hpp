@@ -35,6 +35,7 @@
 #include "log.hpp"
 #include "app.hpp"
 #include "singleton.hpp"
+#include "audiotap.hpp"
 #include "AudioConfigLocal.hpp"
 #include <mutex>
 
@@ -114,6 +115,11 @@ public:
     bool IsReady () const { return _audio_ok; }
 
     /**
+     * @brief Copy of the output for the streaming
+     */
+    CAudioTap& GetTap () { return _tap; }
+
+    /**
      * @brief Stop the audio until the next restart, before replacing the wav files
      */
     void Suspend ();
@@ -143,6 +149,7 @@ private:
     AudioInfo _info;
     I2SStream _in;
     I2SStream _out;
+    CAudioTap _tap;
     SineWaveGenerator<int16_t> _ctcss_sine;
     GeneratedSoundStream<int16_t> _ctcss; 
     OutputMixer<int16_t> _mixer; 

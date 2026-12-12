@@ -180,6 +180,18 @@
         </div>
 
         <div class="card">
+            <h3>Diffusion audio</h3>
+            <p>Envoi des émissions au relais, qui les diffuse au public. État : <b id="streamState"></b></p>
+            <form id="streamForm" style="display: flex; gap: 1rem; flex-wrap: wrap; align-items: center;">
+                <label><input type="checkbox" id="streamEnabled"> Activer</label>
+                <input type="text" id="streamHost" placeholder="Adresse du relais" maxlength="64">
+                <input type="number" id="streamPort" placeholder="Port" min="1" max="65535" required>
+                <input type="password" id="streamToken" placeholder="Jeton (16 caractères min.)" minlength="16" maxlength="64" autocomplete="off">
+                <button class="btn-action" type="submit">Enregistrer</button>
+            </form>
+        </div>
+
+        <div class="card">
             <h3>Mise à jour</h3>
             <p>Le répéteur est arrêté pendant l'opération, puis redémarré. Comptes et réglages sont conservés.</p>
             <table class="user-table">
