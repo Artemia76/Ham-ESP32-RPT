@@ -6,7 +6,7 @@
 
 #include "usermanager.hpp"
 #include <LittleFS.h>
-#include <mbedtls/sha256.h>
+#include <psa/crypto.h>
 
 CUserManager::CUserManager() {
     _log = CLog::Create();
@@ -77,7 +77,13 @@ void CUserManager::saveUsers() {
 String CUserManager::hashPassword(const String& password, const String& salt) {
     String input = password + salt;
     unsigned char hash[32];
-    mbedtls_sha256((const unsigned char*)input.c_str(), input.length(), hash, 0);
+    size_t hashLength = 0;
+    if (psa_crypto_init() != PSA_SUCCESS ||
+        psa_hash_compute(PSA_ALG_SHA_256, (const uint8_t*)input.c_str(), input.length(),
+                         hash, sizeof(hash), &hashLength) != PSA_SUCCESS) {
+        _log->Message("Failed to compute password hash.");
+        return ""; // Never accepted by authenticate()
+    }
 
     String hexHash = "";
     for (int i = 0; i < 32; i++) {
@@ -101,7 +107,7 @@ bool CUserManager::authenticate(const String& username, const String& password, 
     for (const auto& user : _users) {
         if (user.username == username) {
             String hash = hashPassword(password, user.salt);
-            if (hash == user.passwordHash) {
+            if (!hash.isEmpty() && hash == user.passwordHash) {
                 sessionToken = generateRandomString(32);
                 _sessions[sessionToken] = {username, user.role};
                 _log->Message("User " + username + " authenticated.");
