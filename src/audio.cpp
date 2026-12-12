@@ -38,6 +38,7 @@
     _1750_hyst(100.0),
     _CTCSSEnabled(false),
     _audio_ok(false),
+    _player_ok(false),
     _is_playing(false)
     
 {
@@ -100,10 +101,11 @@
     _player.setAudioInfo(_info);
     _player.setSilenceOnInactive(true);
     _player.setAutoFade(true);
-    if (!_player.begin(0,false))
+    _player_ok = _player.begin(0,false);
+    if (!_player_ok)
     {
-      _log->Message("Failed : Unable to set Player");
-      return;
+      // The repeater still works without its announces
+      _log->Message("No wav file, announces disabled");
     }
 
     //
@@ -212,7 +214,7 @@ void CAudio::SetVolume(int pChannel, float pValue)
 void CAudio::Play(const String& pSound, float pVolume)
 {
   std::lock_guard<std::recursive_mutex> lock(_mutex);
-  if ((!_audio_ok) || (_is_playing)) return;
+  if ((!_audio_ok) || (!_player_ok) || (_is_playing)) return;
   _is_playing = true;
   SetVolume(1,pVolume);
   _player.setVolume(pVolume);
@@ -250,6 +252,15 @@ void CAudio::OnUpdate()
     {
       _mixer.flushMixer();
     }
+}
+
+/*****************************************************************************/
+
+void CAudio::Suspend()
+{
+  std::lock_guard<std::recursive_mutex> lock(_mutex);
+  _audio_ok = false;
+  _player.end();
 }
 
 /*****************************************************************************/

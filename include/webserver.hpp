@@ -64,6 +64,22 @@ public:
      */
     void Start();
 
+    /// Value of a POST parameter, empty if missing
+    static String Param(AsyncWebServerRequest *request, const char* pName);
+    static void SendJson(AsyncWebServerRequest *request, const JsonDocument& pJson, int pCode = 200);
+    static void SendStatus(AsyncWebServerRequest *request, int pCode, const char* pError);
+
+    /**
+     * @brief Check the session and its role
+     * @return 200 if allowed, else the HTTP code to answer and its message
+     */
+    static int CheckAccess(AsyncWebServerRequest *request, UserRole pRole, const char*& pError);
+
+    /**
+     * @brief Check the session and its role, answers the request if refused
+     */
+    static bool Require(AsyncWebServerRequest *request, UserRole pRole);
+
 protected:
 
     /**
@@ -138,15 +154,8 @@ private:
     void OnTimer30S ();
     static String GetToken(AsyncWebServerRequest *request);
 
-    /// Value of a POST parameter, empty if missing
-    static String Param(AsyncWebServerRequest *request, const char* pName);
-    static void SendJson(AsyncWebServerRequest *request, const JsonDocument& pJson, int pCode = 200);
-    static void SendStatus(AsyncWebServerRequest *request, int pCode, const char* pError);
-
-    /**
-     * @brief Check the session and its role, answers the request if refused
-     */
-    static bool Require(AsyncWebServerRequest *request, UserRole pRole);
+    /// Send a page, or the recovery page if the web files are missing
+    static void SendPage(AsyncWebServerRequest *request, const char* pPath);
 
     AsyncRateLimitMiddleware _loginLimit;
 };

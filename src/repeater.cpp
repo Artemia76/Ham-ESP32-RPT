@@ -55,6 +55,7 @@ CRepeater::CRepeater() :
     _dirty(false),
     _dirtySince(0),
     _restart(false),
+    _maintenance(false),
     _restartAt(0)
 
 {
@@ -223,6 +224,7 @@ void CRepeater::Actions(const Steps& pStep)
   std::lock_guard<std::recursive_mutex> lock(_mutex);
   _counter = 0;
   if (!_enabled) return;
+  if (_maintenance && pStep != IDLE) return;
   switch (pStep)
   {
     case IDLE:
@@ -452,6 +454,33 @@ void CRepeater::Apply(const Setting& pSetting)
   _log->Message("Setting " + String((int)pSetting.id) + " = " + String(pSetting.value), CLog::DEBUG);
   _dirty = true;
   _dirtySince = millis();
+}
+
+/*****************************************************************************/
+
+bool CRepeater::EnterMaintenance()
+{
+  std::lock_guard<std::recursive_mutex> lock(_mutex);
+  if (_step != IDLE || _restart) return false;
+  _maintenance = true;
+  TxGuard::SetPTT(false);
+  return true;
+}
+
+/*****************************************************************************/
+
+void CRepeater::LeaveMaintenance()
+{
+  std::lock_guard<std::recursive_mutex> lock(_mutex);
+  _maintenance = false;
+}
+
+/*****************************************************************************/
+
+void CRepeater::RequestRestart()
+{
+  Setting setting = {Setting::RESTART, 1};
+  xQueueSend(_commands, &setting, portMAX_DELAY);
 }
 
 /*****************************************************************************/

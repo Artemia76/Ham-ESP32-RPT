@@ -30,6 +30,7 @@
 
 #include "webserver.hpp"
 #include "env.hpp"
+#include "ota.hpp"
 #include "usermanager.hpp"
 #include "repeater.hpp"
 #include "txguard.hpp"
@@ -51,18 +52,8 @@ CWebServer::CWebServer () :
     _log->Message ("Starting WebServer... ");
     if(!LittleFS.begin())
     {
-        _log->Message ("LittleFS Mounting Error...");
-        return;
-    }
-
-    File root =  LittleFS.open("/web");
-    File file  = root.openNextFile();
-
-    while(file)
-    {
-        _log->Message ("file: " + String(file.name()));
-        file.close();
-        file = root.openNextFile();
+        // Go on: the web files can be sent again from the recovery page
+        _log->Message ("LittleFS Mounting Error...", CLog::ERROR);
     }
 
     // Setup Wifi
@@ -81,7 +72,7 @@ CWebServer::CWebServer () :
     //--------------------------------------------SERVER
     _server.on("/login.html", HTTP_GET, [](AsyncWebServerRequest *request)
     {
-        request->send(LittleFS, "/web/login.html", "text/html");
+        SendPage(request, "/web/login.html");
     });
 
     _server.on("/", HTTP_GET, [](AsyncWebServerRequest *request)
@@ -92,8 +83,10 @@ CWebServer::CWebServer () :
             request->redirect("/login.html");
             return;
         }
-        request->send(LittleFS, "/web/index.html", "text/html");
+        SendPage(request, "/web/index.html");
     });
+
+    COta::Create()->Register(_server);
 
     // Slow down password guessing
     _loginLimit.setMaxRequests(10);
@@ -403,23 +396,41 @@ void CWebServer::SendStatus(AsyncWebServerRequest *request, int pCode, const cha
 
 /*****************************************************************************/
 
-bool CWebServer::Require(AsyncWebServerRequest *request, UserRole pRole)
+int CWebServer::CheckAccess(AsyncWebServerRequest *request, UserRole pRole, const char*& pError)
 {
     SessionInfo session;
     if (!CUserManager::Create()->validateSession(GetToken(request), session))
     {
-        SendStatus(request, 401, "Unauthorized");
-        return false;
+        pError = "Unauthorized";
+        return 401;
     }
     if (session.mustChangePassword)
     {
-        SendStatus(request, 403, "Password change required");
-        return false;
+        pError = "Password change required";
+        return 403;
     }
     if (session.role < pRole)
     {
-        SendStatus(request, 403, "Forbidden");
-        return false;
+        pError = "Forbidden";
+        return 403;
     }
-    return true;
+    return 200;
+}
+
+/*****************************************************************************/
+
+bool CWebServer::Require(AsyncWebServerRequest *request, UserRole pRole)
+{
+    const char* error = nullptr;
+    int code = CheckAccess(request, pRole, error);
+    if (code != 200) SendStatus(request, code, error);
+    return code == 200;
+}
+
+/*****************************************************************************/
+
+void CWebServer::SendPage(AsyncWebServerRequest *request, const char* pPath)
+{
+    if (LittleFS.exists(pPath)) request->send(LittleFS, pPath, "text/html");
+    else request->redirect("/recovery");
 }
