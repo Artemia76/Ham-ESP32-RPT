@@ -22,7 +22,21 @@
  */
 
  #include "audio.hpp"
+#include "env.hpp"
 #include <esp_heap_caps.h>
+
+#ifdef LOG_AUDIO_TIMING
+namespace
+{
+    /// Called by the input copier between the I2S reading and the FFT
+    class CReadMark : public BaseConverter
+    {
+    public:
+        size_t convert (uint8_t*, size_t pSize) override { time = micros(); return pSize; }
+        uint32_t time = 0;
+    };
+}
+#endif
 
 void* CAudio::operator new (size_t pSize)
 {
@@ -262,14 +276,51 @@ void CAudio::OnUpdate()
     }
  
     // Audio Processing
+#ifdef LOG_AUDIO_TIMING
+    // Average time of each step: a 512 samples block has to be processed every 23.2 ms
+    static CReadMark mark;
+    static uint32_t sums[6] = {}, blocks = 0, lastEnd = 0;
+    uint32_t t0 = micros();
+    mark.time = t0;
+    _inCopier.copy(mark);
+    uint32_t t1 = micros();
+    _player.copy();
+    uint32_t t2 = micros();
+    _ctcss_copier.copy();
+    uint32_t t3 = micros();
+#else
     _inCopier.copy();
     _player.copy();
     _ctcss_copier.copy();
+#endif
 
     if (_mixer.size() > 0)
     {
       _mixer.flushMixer();
     }
+
+#ifdef LOG_AUDIO_TIMING
+    uint32_t t4 = micros();
+    if (lastEnd != 0)
+    {
+      const uint32_t steps[6] = { mark.time - t0, t1 - mark.time, t2 - t1, t3 - t2, t4 - t3, t0 - lastEnd };
+      for (int i = 0; i < 6; i++) sums[i] += steps[i];
+      blocks++;
+    }
+    lastEnd = t4;
+    if (blocks >= 100)
+    {
+      const char* names[6] = { "I2S read", "FFT", "player", "CTCSS+output", "flush", "others" };
+      String text = IsPlaying() ? "Audio us (playing):" : "Audio us:";
+      for (int i = 0; i < 6; i++)
+      {
+        text += " " + String(names[i]) + "=" + String(sums[i] / blocks);
+        sums[i] = 0;
+      }
+      blocks = 0;
+      _log->Message(text);
+    }
+#endif
 }
 
 /*****************************************************************************/
