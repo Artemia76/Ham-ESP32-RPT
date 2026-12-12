@@ -1,0 +1,43 @@
+<icecast>
+    <location>Earth</location>
+    <admin>icemaster@localhost</admin>
+    <limits>
+        <clients>@MAX_CLIENTS@</clients>
+        <sources>1</sources>
+        <queue-size>262144</queue-size>
+        <client-timeout>30</client-timeout>
+        <header-timeout>15</header-timeout>
+        <source-timeout>10</source-timeout>
+        <!-- About 1 s at 48 kbit/s: starts quickly with a short delay -->
+        <burst-size>6000</burst-size>
+    </limits>
+    <authentication>
+        <source-password>@SOURCE_PASSWORD@</source-password>
+        <admin-user>admin</admin-user>
+        <admin-password>@ADMIN_PASSWORD@</admin-password>
+    </authentication>
+    <hostname>localhost</hostname>
+    <listen-socket>
+        <port>8000</port>
+    </listen-socket>
+    <mount type="normal">
+        <mount-name>/repeater.mp3</mount-name>
+        <max-listeners>@MAX_LISTENERS@</max-listeners>
+    </mount>
+    <fileserve>1</fileserve>
+    <paths>
+        <basedir>/usr/share/icecast2</basedir>
+        <logdir>/tmp</logdir>
+        <webroot>/opt/relay/web</webroot>
+        <adminroot>/usr/share/icecast2/admin</adminroot>
+        <alias source="/" destination="/index.html"/>
+    </paths>
+    <logging>
+        <accesslog>-</accesslog>
+        <errorlog>-</errorlog>
+        <loglevel>2</loglevel>
+    </logging>
+    <security>
+        <chroot>0</chroot>
+    </security>
+</icecast>

@@ -1,0 +1,31 @@
+# Relais de diffusion audio
+
+L'ESP32 envoie un seul flux à ce relais, qui le diffuse au public. La charge du répéteur ne dépend donc pas du
+nombre d'auditeurs, et son interface web n'est jamais exposée sur Internet.
+
+```
+ESP32 --(réseau local, port 8010)--> receiver --> ffmpeg (MP3 48 kbit/s) --> Icecast --> auditeurs
+```
+
+## Installation
+
+Il faut une machine (PC, Raspberry Pi...) avec Docker, sur le même réseau que le répéteur.
+
+1. `cp .env.example .env`, puis remplir `RELAY_TOKEN` et `SOURCE_PASSWORD` avec deux valeurs différentes, obtenues avec
+   `openssl rand -hex 24`.
+2. `docker compose up -d --build`
+3. Dans l'interface du répéteur, onglet « Système », carte « Diffusion audio » : adresse de cette machine, port 8010,
+   valeur de `RELAY_TOKEN`, puis activer. L'état doit passer à « connectée ».
+4. Écouter sur `http://<adresse de la machine>:8000/`
+
+## Ouverture sur Internet
+
+- Avec un nom de domaine : remplir `DOMAIN` dans `.env`, rediriger les ports 80 et 443 de la box vers cette machine, puis
+  `docker compose --profile https up -d`. Le certificat HTTPS est obtenu automatiquement.
+- **Ne jamais rediriger** le port 8010 (réception, non chiffré) ni l'interface web du répéteur.
+- Chaque auditeur consomme environ 50 kbit/s en débit montant ; `MAX_LISTENERS` fixe la limite.
+- Vérifier les conditions réglementaires de rediffusion du trafic radioamateur avant d'ouvrir le flux au public.
+
+## Dépannage
+
+`docker compose logs -f receiver` affiche les connexions du répéteur. Le flux est silencieux hors émission : c'est normal.

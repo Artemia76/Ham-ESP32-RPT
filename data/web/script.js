@@ -45,6 +45,7 @@ function showTab(tab) {
     if (tab === 'admin') loadUsers();
     if (tab === 'system') {
         loadDiag();
+        loadStream();
         diagTimer = setInterval(loadDiag, 5000);
     }
 }
@@ -248,6 +249,39 @@ async function changePassword(event) {
 const RESET_REASONS = ['Inconnue', 'Mise sous tension', 'Externe', 'Logiciel', 'Plantage', 'Watchdog (interruption)',
     'Watchdog (tâche)', 'Watchdog', 'Réveil', 'Baisse de tension'];
 
+const STREAM_STATES = {
+    disabled: 'désactivée', connecting: 'connexion en cours', connected: 'connectée',
+    unreachable: 'relais injoignable', refused: 'refusée par le relais (jeton ?)'
+};
+
+async function loadStream() {
+    const response = await fetch('/admin/stream');
+    if (!response.ok) return;
+    const config = await response.json();
+    document.getElementById('streamEnabled').checked = config.enabled;
+    document.getElementById('streamHost').value = config.host;
+    document.getElementById('streamPort').value = config.port;
+    document.getElementById('streamToken').value = '';
+    document.getElementById('streamToken').placeholder = config.hasToken ?
+        'Jeton enregistré (vide : inchangé)' : 'Jeton (16 caractères min.)';
+}
+
+async function saveStream(event) {
+    event.preventDefault();
+    const response = await fetch('/admin/stream', {
+        method: 'POST',
+        body: new URLSearchParams({
+            enabled: document.getElementById('streamEnabled').checked,
+            host: document.getElementById('streamHost').value.trim(),
+            port: document.getElementById('streamPort').value,
+            token: document.getElementById('streamToken').value
+        })
+    });
+    if (!response.ok) return alert('Réglages refusés : adresse et jeton (16 caractères minimum) requis');
+    loadStream();
+    loadDiag();
+}
+
 async function loadDiag() {
     const response = await fetch('/admin/diag');
     if (!response.ok) return;
@@ -261,8 +295,10 @@ async function loadDiag() {
         ['Mémoire interne libre / minimum', `${Math.round(diag.freeHeap / 1024)} / ${Math.round(diag.minHeap / 1024)} Ko`],
         ['Mesure RSSI (INA219)', diag.rssiOk ? 'OK' : 'ABSENTE'],
         ['Coupures de sécurité PTT', diag.txTrips],
-        ['Signal Wi-Fi', `${diag.wifi} dBm`]
+        ['Signal Wi-Fi', `${diag.wifi} dBm`],
+        ['Blocs audio perdus par la diffusion', diag.stream.dropped]
     ];
+    document.getElementById('streamState').textContent = STREAM_STATES[diag.stream.state] || diag.stream.state;
     const body = document.getElementById('diagBody');
     body.innerHTML = '';
     rows.forEach(([name, value]) => {
@@ -274,5 +310,6 @@ async function loadDiag() {
 
 window.onload = async () => {
     document.getElementById('passwordForm').onsubmit = changePassword;
+    document.getElementById('streamForm').onsubmit = saveStream;
     if (await checkAuth()) initDashboard();
 };
