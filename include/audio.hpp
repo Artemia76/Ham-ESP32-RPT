@@ -35,6 +35,7 @@
 #include "log.hpp"
 #include "app.hpp"
 #include "singleton.hpp"
+#include "mixerinput.hpp"
 #include "AudioConfigLocal.hpp"
 #include <mutex>
 
@@ -147,8 +148,9 @@ private:
     SineWaveGenerator<int16_t> _ctcss_sine;
     GeneratedSoundStream<int16_t> _ctcss; 
     OutputMixer<int16_t> _mixer; 
-    BufferedStream _mixerIn1;
-    BufferedStream _mixerIn2;
+    CMixerInput _mixerIn1; // Received audio
+    CMixerInput _mixerIn2; // Wav player
+    CMixerInput _mixerIn3; // CTCSS
     AudioRealFFT _fft;
     MultiOutput _multiOutput;
     CircularBuffer <AudioFFTResult,3> _FFTBuf;
