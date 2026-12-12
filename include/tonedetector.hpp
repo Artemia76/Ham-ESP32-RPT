@@ -29,7 +29,7 @@
 
 /**
  * @brief Find a 1750 Hz tone in successive FFT frames
- * @details A frame is good if its main peak is between 1700 and 1800 Hz, holds most of
+ * @details A frame is good if its main peak is between 1650 and 1850 Hz, holds most of
  *          the voice band energy and is loud enough. The tone is detected when most of the
  *          last frames are good. Does not depend on the hardware, see test/host.
  *          The FFT must use a Hann window: the interpolation between bins relies on it.
@@ -40,15 +40,15 @@ public:
     static constexpr int FFT_LENGTH = 1024;
     static constexpr int FFT_STRIDE = 512; // One frame each 23 ms at 22050 Hz
 
-    static constexpr float FREQ_MIN = 1695.0f; // 1700 to 1800 Hz, with 5 Hz for the noise
-    static constexpr float FREQ_MAX = 1805.0f;
+    static constexpr float FREQ_MIN = 1645.0f; // 1650 to 1850 Hz as some radios are not accurate,
+    static constexpr float FREQ_MAX = 1855.0f; // with 5 Hz for the noise
     static constexpr float PURITY_MIN = 0.6f;  // Part of the voice band energy in the tone
     static constexpr int VOTES_MIN = 6;        // Good frames needed in the last 8 ones
 
     explicit CToneDetector (float pSampleRate) :
         _binHz(pSampleRate / FFT_LENGTH),
-        _searchMin((int)(1600.0f / _binHz)),
-        _searchMax((int)(1900.0f / _binHz) + 1),
+        _searchMin((int)(1550.0f / _binHz)),
+        _searchMax((int)(1950.0f / _binHz) + 1),
         _voiceMin((int)(300.0f / _binHz) + 1), // Above the CTCSS tones
         _voiceMax((int)(3000.0f / _binHz))
     {}

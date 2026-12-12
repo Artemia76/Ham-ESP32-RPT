@@ -48,13 +48,13 @@ static Result run(Signal pSignal, double pSeconds = 0.5, float pThreshold = 30) 
 
 int main() {
     // Band
-    for (double f : {1700., 1725., 1744., 1750., 1775., 1800.}) {
+    for (double f : {1650., 1700., 1744., 1750., 1800., 1850.}) {
         Result r = run(tone(f, 0.35) + noise(0.02));
         CHECK(r.detector.Detected());
         CHECK(fabs(r.detector.Frequency() - f) < 2);
         CHECK(r.detected == r.frames - CToneDetector::VOTES_MIN + 1);
     }
-    for (double f : {1000., 1450., 1600., 1650., 1680., 1690., 1810., 1820., 1850., 2100.})
+    for (double f : {1000., 1450., 1540., 1600., 1630., 1640., 1860., 1870., 1900., 1960., 2100.})
         CHECK(run(tone(f, 0.35) + noise(0.02)).detected == 0);
 
     // Level: 138 at full scale, between two bins or not
