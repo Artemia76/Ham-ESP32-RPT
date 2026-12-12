@@ -25,6 +25,7 @@
 #define WEBSERVER_HPP
 
 #include <ESPAsyncWebServer.h>
+#include <atomic>
 #include <vector>
 #include <WiFi.h>
 
@@ -52,6 +53,10 @@ class CWebServer : public CSingleTon<CWebServer>, CAppEvent
     friend class CSingleTon<CWebServer>;
 public:
 
+    /**
+     * @brief True once the HTTP server has been started
+     */
+    bool IsOnline() const { return _serverStarted; }
 
 protected:
 
@@ -61,13 +66,10 @@ protected:
     */
     void OnUpdate();
 
-static void CB_WiFiStationConnected(WiFiEvent_t event, WiFiEventInfo_t info);
     void WiFiStationConnected(WiFiEvent_t event, WiFiEventInfo_t info);
 
-static void CB_WiFiGotIP(WiFiEvent_t event, WiFiEventInfo_t info);
     void WiFiGotIP(WiFiEvent_t event, WiFiEventInfo_t info);
 
-static void CB_WiFiStationDisconnected(WiFiEvent_t event, WiFiEventInfo_t info);
     void WiFiStationDisconnected(WiFiEvent_t event, WiFiEventInfo_t info);
 
 private:
@@ -112,6 +114,7 @@ private:
 
     // Init State
     bool _initialized;
+    std::atomic<bool> _serverStarted;
     /**
      * @brief Suscribe to webserver events
      * 
