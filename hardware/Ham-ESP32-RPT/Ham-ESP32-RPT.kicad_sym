@@ -1255,44 +1255,6 @@
 					)
 				)
 			)
-			(pin power_in line
-				(at 0 -20.32 90)
-				(length 2.54)
-				(hide yes)
-				(name "GND"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "11"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
-			(pin power_in line
-				(at 0 20.32 270)
-				(length 2.54)
-				(hide yes)
-				(name "3V3"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "12"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
 		)
 		(embedded_fonts no)
 	)
@@ -1560,7 +1522,6 @@
 			(pin power_in line
 				(at 0 -20.32 90)
 				(length 2.54)
-				(hide yes)
 				(name "GND"
 					(effects
 						(font
@@ -1579,7 +1540,6 @@
 			(pin power_in line
 				(at 0 20.32 270)
 				(length 2.54)
-				(hide yes)
 				(name "3V3"
 					(effects
 						(font
@@ -2028,7 +1988,7 @@
 		)
 		(embedded_fonts no)
 	)
-	(symbol "XPT8871"
+	(symbol "LTK5128"
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
@@ -2045,7 +2005,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "XPT8871"
+		(property "Value" "LTK5128"
 			(at 2.1433 11.43 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2056,7 +2016,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Ham-ESP32-RPT-pretty:XPT8871"
+		(property "Footprint" "Ham-ESP32-RPT-pretty:LTK5128"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2089,7 +2049,7 @@
 				)
 			)
 		)
-		(symbol "XPT8871_0_1"
+		(symbol "LTK5128_0_1"
 			(rectangle
 				(start -13.97 8.89)
 				(end 13.97 -8.89)
@@ -2102,8 +2062,8 @@
 				)
 			)
 		)
-		(symbol "XPT8871_1_1"
-			(text "XPT8871"
+		(symbol "LTK5128_1_1"
+			(text "LTK5128"
 				(at 0.254 0.254 0)
 				(effects
 					(font
@@ -2212,25 +2172,6 @@
 					)
 				)
 				(number "6"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
-			(pin power_in line
-				(at 0 20.32 270)
-				(length 2.54)
-				(hide yes)
-				(name "3V3"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "12"
 					(effects
 						(font
 							(size 1.27 1.27)
