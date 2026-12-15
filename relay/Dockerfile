@@ -4,4 +4,6 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY receiver.py icecast.sh icecast.xml.in /opt/relay/
 COPY web /opt/relay/web
+# State of the repeater, written by the receiver: a new volume takes this owner
+RUN mkdir /opt/relay/web/live && chown nobody:nogroup /opt/relay/web/live
 USER nobody
