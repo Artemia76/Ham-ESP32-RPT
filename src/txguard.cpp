@@ -89,6 +89,13 @@ void TxGuard::SetPTT(bool pOn)
 
 /*****************************************************************************/
 
+bool TxGuard::IsPTT()
+{
+    return _ptt;
+}
+
+/*****************************************************************************/
+
 bool TxGuard::TakeTripped()
 {
     return _tripped.exchange(false);

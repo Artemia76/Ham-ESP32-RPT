@@ -33,6 +33,8 @@ constexpr uint32_t CONNECT_TIMEOUT_MS = 5000;
 constexpr uint32_t KEEP_ALIVE_MS = 5000;
 constexpr uint32_t RETRY_MIN_MS = 5000;
 constexpr uint32_t RETRY_MAX_MS = 60000;
+constexpr uint32_t STATUS_MS = 2000;   // State of the repeater sent at least this often
+constexpr uint32_t READ_WAIT_MS = 250; // Delay of a state change when nothing is transmitted
 
 /*****************************************************************************/
 
@@ -184,7 +186,8 @@ CStreamer::State CStreamer::Connect (NetworkClient& pClient, const Config& pConf
 {
     if (!pClient.connect(pConfig.host.c_str(), pConfig.port, CONNECT_TIMEOUT_MS)) return UNREACHABLE;
     pClient.setNoDelay(true);
-    pClient.print("HAMRPT1 " + pConfig.token + "\n");
+    // Version 2 adds the state frames: an older relay refuses it
+    pClient.print("HAMRPT2 " + pConfig.token + "\n");
 
     char answer[3] = {};
     size_t received = 0;
@@ -207,6 +210,9 @@ void CStreamer::Stream (NetworkClient& pClient)
 
     uint32_t generation = _generation;
     uint32_t lastSent = millis();
+    uint32_t statusSent = 0;
+    uint8_t status[5] = {'S', 0, 2, 0xFF, 0xFF}; // S-meter, then bit 0: RX, bit 1: TX
+    CRepeater* repeater = CRepeater::Create();
 
     // Forget what was recorded before the connection was lost
     while (_tap->Read((uint8_t*)samples, sizeof(samples), 0) > 0) {}
@@ -214,7 +220,18 @@ void CStreamer::Stream (NetworkClient& pClient)
 
     while (generation == _generation)
     {
-        size_t count = _tap->Read((uint8_t*)samples, sizeof(samples), 500) / 2;
+        size_t count = _tap->Read((uint8_t*)samples, sizeof(samples), READ_WAIT_MS) / 2;
+
+        // State of the repeater for the public page: when it changes, and regularly
+        uint8_t s = (uint8_t)constrain(repeater->GetS(), 0, 255);
+        uint8_t flags = (repeater->IsCarrier() ? 1 : 0) | (TxGuard::IsPTT() ? 2 : 0);
+        if (s != status[3] || flags != status[4] || millis() - statusSent >= STATUS_MS)
+        {
+            status[3] = s;
+            status[4] = flags;
+            if (pClient.write(status, sizeof(status)) != sizeof(status)) break;
+            statusSent = lastSent = millis();
+        }
         if (count == 0 && millis() - lastSent < KEEP_ALIVE_MS)
         {
             if (!pClient.connected()) break;

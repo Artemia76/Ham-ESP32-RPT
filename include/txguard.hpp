@@ -48,6 +48,9 @@ namespace TxGuard
     /// Key or release the transmitter
     void SetPTT(bool pOn);
 
+    /// True while transmitting, readable from any task
+    bool IsPTT();
+
     /// True once after the guard had to release the PTT
     bool TakeTripped();
 

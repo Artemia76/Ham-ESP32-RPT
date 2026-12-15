@@ -87,6 +87,16 @@ public:
     bool IsRssiOk () const { return _ina219_ok; }
 
     /**
+     * @brief S-meter of the received signal (0 to 13, above 9: S9+10 dB steps), any task
+     */
+    int GetS () const { return _publicS; }
+
+    /**
+     * @brief True if a carrier is received, any task
+     */
+    bool IsCarrier () const { return _CD; }
+
+    /**
      * @brief Stop the repeater during an update
      * @return false if it is transmitting, nothing is changed then
      */
@@ -166,7 +176,8 @@ private:
     float _RBVol;
     float _EndVol;
     bool _lastCD;
-    bool _CD;
+    std::atomic<bool> _CD;
+    std::atomic<int> _publicS{0}; // Copy of _RSSI.S for the other tasks
     bool _playingRogerBeep;
     int _squelch;
     bool _HalfSecondBlink;

@@ -546,6 +546,8 @@ void CRepeater::OnTimerRSSI()
     if (_ina219_ok) _log->Message("INA219 found");
   }
 
+  _publicS = _RSSI.S;
+
   // Carriage Detect changes only if the level is stable
   bool carrier = (_RSSI.S >= _squelch);
   if (carrier == _CD)
