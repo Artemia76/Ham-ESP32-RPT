@@ -497,10 +497,10 @@ void CRepeater::LeaveMaintenance()
 
 /*****************************************************************************/
 
-void CRepeater::RequestRestart()
+bool CRepeater::RequestRestart(TickType_t pWait)
 {
   Setting setting = {Setting::RESTART, 1};
-  xQueueSend(_commands, &setting, portMAX_DELAY);
+  return xQueueSend(_commands, &setting, pWait) == pdTRUE;
 }
 
 /*****************************************************************************/

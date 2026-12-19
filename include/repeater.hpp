@@ -105,8 +105,10 @@ public:
 
     /**
      * @brief Release the transmitter, then restart the MCU one second later
+     * @param pWait The main loop must not wait: it is the one which reads the commands
+     * @return false if the request could not be sent
      */
-    void RequestRestart ();
+    bool RequestRestart (TickType_t pWait = portMAX_DELAY);
 
 protected:
 
