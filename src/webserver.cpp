@@ -27,10 +27,11 @@
 #include <ArduinoJson.h>
 #include <ESPmDNS.h>
 #include <esp_heap_caps.h>
+#include <esp_mac.h>
 #include <esp_timer.h>
 
 #include "webserver.hpp"
-#include "env.hpp"
+#include "netconfig.hpp"
 #include "ota.hpp"
 #include "usermanager.hpp"
 #include "repeater.hpp"
@@ -41,22 +42,30 @@
 #define FW_VERSION "unknown"
 #endif
 
-// env.hpp files older than this setting do not define it
-#ifndef WIFI_HOSTNAME
-#define WIFI_HOSTNAME "ham-esp32-rpt"
-#endif
+// Embedded file, see board_build.embed_txtfiles
+extern const char SETUP_HTML[] asm("_binary_embed_setup_html_start");
+
+// Setup portal. The password is public: it only avoids sending the settings in clear over the air
+constexpr char PORTAL_PASSWORD[] = "ham-esp32-rpt";
 
 CWebServer::CWebServer () :
     _server (80),
-    _ssid (WIFI_SSID),
-    _password (WIFI_PASSWORD),
     _initialized(false),
     _serverStarted(false),
     _t1s(1000,std::bind(&CWebServer::OnTimer1S, this)),
     _t30s(30000,std::bind(&CWebServer::OnTimer30S, this))
 {
     _log = CLog::Create();
+    _network = CNetConfig::Create();
     _log->Message ("Starting WebServer... ");
+    // Needed even without its routes: it goes back to the previous firmware if this one is not reachable
+    COta* ota = COta::Create();
+    if (_network->IsPortal())
+    {
+        RegisterPortal();
+        _initialized = true;
+        return;
+    }
     if(!LittleFS.begin())
     {
         // Go on: the web files can be sent again from the recovery page
@@ -64,7 +73,7 @@ CWebServer::CWebServer () :
     }
 
     // Setup Wifi (the host name is only read when the station interface starts)
-    WiFi.setHostname(WIFI_HOSTNAME);
+    WiFi.setHostname(_network->Current().hostname.c_str());
 
     // Handlers capture this: CWebServer::Create() must not be called from another
     // task before the constructor has returned
@@ -92,7 +101,7 @@ CWebServer::CWebServer () :
         SendPage(request, "/web/index.html");
     });
 
-    COta::Create()->Register(_server);
+    ota->Register(_server);
 
     // Slow down password guessing
     _loginLimit.setMaxRequests(10);
@@ -126,7 +135,7 @@ CWebServer::CWebServer () :
         JsonDocument json;
         SessionInfo session;
         json["authenticated"] = CUserManager::Create()->validateSession(GetToken(request), session);
-        json["hostname"] = WIFI_HOSTNAME; // Also shown on the login page
+        json["hostname"] = CNetConfig::Create()->Current().hostname; // Also shown on the login page
         if (json["authenticated"])
         {
             json["username"] = session.username;
@@ -300,11 +309,116 @@ CWebServer::CWebServer () :
 
 void CWebServer::Start ()
 {
+    if (_network->IsPortal())
+    {
+        StartPortal();
+        return;
+    }
     // The server itself starts on the first IP address
+    const NetSetting& setting = _network->Current();
     WiFi.setAutoReconnect(true);
-    _log->Message ("Connecting to " + String(_ssid) + " ...");
-    WiFi.begin(_ssid, _password);
+    _log->Message ("Connecting to " + setting.ssid + " ...");
+    WiFi.begin(setting.ssid.c_str(), setting.password.c_str());
     WiFi.setSleep(false);
+}
+
+/*****************************************************************************/
+
+void CWebServer::RegisterPortal ()
+{
+    // Nothing else is available there: the password of the portal is public
+    _server.on("/setup/networks", HTTP_GET, [](AsyncWebServerRequest *request)
+    {
+        CNetConfig::Create()->Touch();
+        JsonDocument json;
+        int16_t count = WiFi.scanComplete();
+        if (count == WIFI_SCAN_FAILED || (count >= 0 && request->hasParam("refresh")))
+        {
+            WiFi.scanDelete();
+            WiFi.scanNetworks(true);
+            count = WIFI_SCAN_RUNNING;
+        }
+        json["scanning"] = count < 0;
+        JsonArray networks = json["networks"].to<JsonArray>();
+        for (int16_t i = 0; i < count; i++)
+        {
+            JsonObject network = networks.add<JsonObject>();
+            network["ssid"] = WiFi.SSID(i);
+            network["rssi"] = WiFi.RSSI(i);
+            network["open"] = WiFi.encryptionType(i) == WIFI_AUTH_OPEN;
+        }
+        SendJson(request, json);
+    });
+
+    _server.on("/setup/status", HTTP_GET, [](AsyncWebServerRequest *request)
+    {
+        SendNetwork(request);
+    });
+
+    _server.on("/setup/save", HTTP_POST, [](AsyncWebServerRequest *request)
+    {
+        SaveNetwork(request);
+    });
+
+    _server.on("/", HTTP_GET, [](AsyncWebServerRequest *request)
+    {
+        CNetConfig::Create()->Touch();
+        request->send(200, "text/html", (const uint8_t*)SETUP_HTML, strlen(SETUP_HTML));
+    });
+
+    // Phones look for a known page to detect a portal: lead them to ours
+    _server.onNotFound([](AsyncWebServerRequest *request)
+    {
+        request->redirect("http://" + WiFi.softAPIP().toString() + "/");
+    });
+}
+
+/*****************************************************************************/
+
+void CWebServer::StartPortal ()
+{
+    uint8_t mac[6] = {};
+    esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
+    char name[16];
+    snprintf(name, sizeof(name), "HAM-RPT-%02X%02X", mac[4], mac[5]);
+
+    // The station interface is only there to look for networks
+    WiFi.setAutoReconnect(false);
+    if (!WiFi.mode(WIFI_AP_STA) || !WiFi.softAP(name, PORTAL_PASSWORD))
+    {
+        _log->Message ("Setup portal Starting Error...", CLog::ERROR);
+        return;
+    }
+    WiFi.AP.enableDhcpCaptivePortal();
+    _dns.start();
+    _server.begin();
+    WiFi.scanNetworks(true);
+    _log->Message ("Setup portal: WiFi " + String(name) + ", password " + PORTAL_PASSWORD +
+        ", http://" + WiFi.softAPIP().toString());
+}
+
+/*****************************************************************************/
+
+void CWebServer::SendNetwork (AsyncWebServerRequest *request)
+{
+    CNetConfig* network = CNetConfig::Create();
+    JsonDocument json;
+    json["ssid"] = network->Current().ssid;
+    json["hostname"] = network->Current().hostname;
+    json["hasPassword"] = !network->Current().password.isEmpty(); // Never sent back
+    json["failed"] = network->FailedSsid();
+    SendJson(request, json);
+}
+
+/*****************************************************************************/
+
+void CWebServer::SaveNetwork (AsyncWebServerRequest *request)
+{
+    NetSetting setting;
+    setting.ssid = Param(request, "ssid");
+    setting.password = Param(request, "password");
+    setting.hostname = Param(request, "hostname");
+    SendStatus(request, CNetConfig::Create()->Try(setting) ? 200 : 400, "Invalid settings");
 }
 
 /*****************************************************************************/
@@ -325,6 +439,7 @@ void CWebServer::WiFiGotIP(WiFiEvent_t event, WiFiEventInfo_t info)
 {
     _log->Message ("IP address: " + WiFi.localIP().toString());
     _log->Message ("Wifi Channel: " + String(WiFi.channel()));
+    _network->Confirm();
     // The listening socket survives WiFi losses: start it only once
     if (!_serverStarted)
     {
@@ -332,9 +447,10 @@ void CWebServer::WiFiGotIP(WiFiEvent_t event, WiFiEventInfo_t info)
         _serverStarted = true;
         _log->Message ("Server Online.");
         // The mDNS responder also follows the WiFi losses by itself
-        if (MDNS.begin(WIFI_HOSTNAME) && MDNS.addService("http", "tcp", 80))
+        const String& hostname = _network->Current().hostname;
+        if (MDNS.begin(hostname.c_str()) && MDNS.addService("http", "tcp", 80))
         {
-            _log->Message ("Web interface: http://" WIFI_HOSTNAME ".local");
+            _log->Message ("Web interface: http://" + hostname + ".local");
         }
         else
         {
@@ -370,7 +486,7 @@ void CWebServer::_unSubscribe(CWebServerEvent* pSubscriber)
 
 void CWebServer::OnTimer30S()
 {
-    if (!WiFi.isConnected())
+    if (!_network->IsPortal() && !WiFi.isConnected())
     {
         _log->Message ("WiFi Trying to reconnect...");
         WiFi.reconnect();
