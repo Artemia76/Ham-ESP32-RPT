@@ -4,6 +4,7 @@
 #include "netconfig.hpp"
 #undef protected
 #include "netdriver.hpp"
+#include "lineeditor.hpp"
 #include "Preferences.h"
 #include "repeater.hpp"
 #include "check.hpp"
@@ -41,8 +42,25 @@ static void TestValidation() {
     CHECK(PrepareNetSetting(Net("box", "password"), wanted) && wanted.password == "");
 }
 
+static void TestLine(const char* typed, const char* command, const char* argument, const char* display, int lines = 1) {
+    CLineEditor editor;
+    String echo, c, a;
+    int count = 0;
+    for (const char* p = typed; *p; p++) {
+        if (editor.Push(*p, echo)) { count++; c = editor.Command(); a = editor.Argument(); }
+    }
+    CHECK(count == lines && c == command && a == argument && echo == display);
+}
+
 int main() {
     TestValidation();
+    TestLine("show\r\n", "show", "", "show\r\n");
+    TestLine("ssid Ma box \n", "ssid", "Ma box ", "ssid Ma box \r\n");
+    TestLine("pass a b\r", "pass", "a b", "pass ***\r\n");
+    TestLine("pasx\bs ab\x7F" "c\r", "pass", "ac", "pasx\b \bs **\b \b*\r\n");
+    TestLine("host é\b\b\r", "host", "", "host é\b \b\b \b\r\n");
+    TestLine("show\r\nhelp\r\n", "help", "", "show\r\nhelp\r\n", 2);
+    TestLine("\b\r", "", "", "\r\n");
 
     // New device: portal, never closed
     CNetConfig* c = Boot();

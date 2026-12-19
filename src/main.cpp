@@ -25,6 +25,7 @@
 #include "webserver.hpp"
 #include "app.hpp"
 #include "audio.hpp"
+#include "console.hpp"
 #include "netconfig.hpp"
 #include "repeater.hpp"
 #include "streamer.hpp"
@@ -76,6 +77,7 @@ void setup(void)
   CStreamer::Create();
   CWebServer::Create()->Start();
   CStreamer::Create()->Start();
+  CConsole::Create();
   TxGuard::Start();
 }
 
