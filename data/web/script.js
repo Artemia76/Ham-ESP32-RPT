@@ -50,6 +50,7 @@ function showTab(tab) {
     if (tab === 'system') {
         loadDiag();
         loadStream();
+        loadNetwork();
         diagTimer = setInterval(loadDiag, 5000);
     }
 }
@@ -320,6 +321,39 @@ async function saveStream(event) {
     loadDiag();
 }
 
+let savedSsid = '';
+
+async function loadNetwork() {
+    const response = await fetch('/admin/network');
+    if (!response.ok) return;
+    const network = await response.json();
+    savedSsid = network.ssid;
+    document.getElementById('networkSsid').value = network.ssid;
+    document.getElementById('networkHostname').value = network.hostname;
+    document.getElementById('networkPassword').value = '';
+    document.getElementById('networkPassword').placeholder = network.hasPassword ?
+        'Mot de passe (vide : inchangé)' : 'Mot de passe (réseau ouvert)';
+    const failed = document.getElementById('networkFailed');
+    failed.classList.toggle('hidden', !network.failed);
+    failed.textContent = `Dernier essai : connexion impossible à « ${network.failed} », réglages précédents conservés.`;
+}
+
+async function saveNetwork(event) {
+    event.preventDefault();
+    const ssid = document.getElementById('networkSsid').value;
+    const password = document.getElementById('networkPassword').value;
+    const hostname = document.getElementById('networkHostname').value;
+    const open = ssid !== savedSsid && !password ? ' SANS mot de passe (réseau ouvert)' : '';
+    if (!confirm(`Redémarrer et se connecter à « ${ssid} »${open} ?`)) return;
+    const response = await fetch('/admin/network', {
+        method: 'POST',
+        body: new URLSearchParams({ ssid, password, hostname })
+    });
+    if (!response.ok) return alert('Réglages refusés : mot de passe de 8 à 63 caractères sans accent');
+    document.getElementById('networkStatus').textContent =
+        `Redémarrage dès que le relais est au repos. Nouvelle adresse : http://${hostname}.local`;
+}
+
 async function loadDiag() {
     const response = await fetch('/admin/diag');
     if (!response.ok) return;
@@ -333,6 +367,7 @@ async function loadDiag() {
         ['Mémoire interne libre / minimum', `${Math.round(diag.freeHeap / 1024)} / ${Math.round(diag.minHeap / 1024)} Ko`],
         ['Mesure RSSI (INA219)', diag.rssiOk ? 'OK' : 'ABSENTE'],
         ['Coupures de sécurité PTT', diag.txTrips],
+        ['Mémoire des réglages (NVS)', diag.nvs ? `${diag.nvs.used} / ${diag.nvs.total} entrées` : '--'],
         ['Signal Wi-Fi', `${diag.wifi} dBm`],
         ['Blocs audio perdus par la diffusion', diag.stream.dropped]
     ];
@@ -349,5 +384,6 @@ async function loadDiag() {
 window.onload = async () => {
     document.getElementById('passwordForm').onsubmit = changePassword;
     document.getElementById('streamForm').onsubmit = saveStream;
+    document.getElementById('networkForm').onsubmit = saveNetwork;
     if (await checkAuth()) initDashboard();
 };
