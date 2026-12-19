@@ -29,6 +29,7 @@
 #include <esp_heap_caps.h>
 #include <esp_mac.h>
 #include <esp_timer.h>
+#include <nvs.h>
 
 #include "webserver.hpp"
 #include "netconfig.hpp"
@@ -213,6 +214,10 @@ CWebServer::CWebServer () :
         json["rssiOk"] = CRepeater::Create()->IsRssiOk();
         json["txTrips"] = TxGuard::TripCount();
         json["wifi"] = WiFi.RSSI();
+        nvs_stats_t nvs = {};
+        nvs_get_stats(nullptr, &nvs);
+        json["nvs"]["used"] = nvs.used_entries;
+        json["nvs"]["total"] = nvs.total_entries;
         json["stream"]["state"] = CStreamer::Create()->StateName();
         json["stream"]["dropped"] = CStreamer::Create()->Dropped();
         SendJson(request, json);
@@ -240,6 +245,16 @@ CWebServer::CWebServer () :
         config.port = port > 0 && port < 65536 ? port : 0;
         config.token = Param(request, "token");
         SendStatus(request, CStreamer::Create()->SetConfig(config) ? 200 : 400, "Invalid settings");
+    });
+
+    _server.on("/admin/network", HTTP_GET, [](AsyncWebServerRequest *request)
+    {
+        if (Require(request, UserRole::ADMINISTRATOR)) SendNetwork(request);
+    });
+
+    _server.on("/admin/network", HTTP_POST, [](AsyncWebServerRequest *request)
+    {
+        if (Require(request, UserRole::ADMINISTRATOR)) SaveNetwork(request);
     });
 
     _server.on("/w3.css",HTTP_GET, [](AsyncWebServerRequest *request)
