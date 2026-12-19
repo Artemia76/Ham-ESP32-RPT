@@ -147,15 +147,55 @@ _Below is an example of how you can instruct your audience on installing and set
    ```
 3. Open folder in VS Code
    
-4. Copy and rename the file include/env.hpp.dist to include/env.hpp
+4. Build and send the firmware **and** the web files: `Upload` and `Upload Filesystem Image` in PlatformIO, on the USB
+   connector labelled `TTL` (or `UART`)
 
-5. Enter Wifi Credential has needed in include/env.hpp
-   ```
-   #define WIFI_SSID "My SSID"
-   #define WIFI_PASSWORD "MyVerySecretPassword"
-   #define WIFI_HOSTNAME "ham-esp32-rpt"
-   ```
-   The web interface is then available at `http://<WIFI_HOSTNAME>.local` on the local network (mDNS)
+There is nothing to edit before building: the same firmware suits every device, its network is set up afterwards.
+
+`pio run -t factory` builds `ham-esp32-rpt-factory.bin`, a single image with everything for a new device. It can be sent
+without PlatformIO. It erases the settings and accounts of a device already in use:
+```sh
+esptool --chip esp32s3 write-flash 0 ham-esp32-rpt-factory.bin
+```
+
+### Network setup
+
+Without network settings, the device opens its own WiFi network, called the setup portal:
+
+1. Connect a phone or a computer to the network `HAM-RPT-XXXX`, password `ham-esp32-rpt`
+2. The setup page opens by itself on most phones, otherwise go to `http://192.168.4.1`
+3. Choose the WiFi network (2.4 GHz), enter its password and the name of the repeater, then save
+4. The device restarts. The web interface is available at `http://<name>.local` on the local network (mDNS)
+
+The new settings are on trial: without connection after 2 minutes, the device goes back to the previous ones, or to the
+portal. They can be changed later in the `Système` tab, with the same trial.
+
+To open the portal again, hold the announce button (GPIO 11) while powering the device, until both LEDs light up, about
+5 seconds. It closes after 10 minutes if it is not used. The password of the portal is public: anyone within range can
+use it while it is open.
+
+### USB connectors
+
+| Connector | Use |
+|---|---|
+| `TTL` / `UART` | Upload and logs, 115200 bauds |
+| `OTG` / `USB` | Setup console, no logs. Upload is also possible |
+
+The console offers the same settings as the portal, in a serial terminal: `help`, `show`, `ssid <name>`,
+`pass <password>`, `host <name>`, `save`, `reset`. `save` stores the settings without trial, to prepare a device away from
+its future network. `reset` erases the network settings only.
+
+With both connectors plugged in, PlatformIO may choose the wrong one. Give the port to use:
+`pio run -t upload --upload-port <port>`, `pio device monitor --port <port>`.
+
+### Debug messages
+
+`pio run -e debug -t upload` builds and sends the same firmware with the debug messages. They are not compiled otherwise.
+
+### Coming from a firmware with `env.hpp`
+
+The WiFi network and its password are kept by the update. The name of the repeater goes back to `ham-esp32-rpt`: the
+address changes, set the name again in the `Système` tab. `include/env.hpp` is no longer used and can be deleted.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -163,8 +203,7 @@ _Below is an example of how you can instruct your audience on installing and set
 
 ### Update through the web interface
 
-The first installation is done with USB, firmware **and** filesystem image (`Upload` and `Upload Filesystem Image` in PlatformIO).
-The next ones can be done from the web interface, `Système` tab, with an administrator account:
+The first installation is done with USB. The next ones can be done from the web interface, `Système` tab, with an administrator account:
 
 * `firmware.bin` and `littlefs.bin` are in `.pio/build/esp32-s3-devkitc-1/` after `Build` and `Build Filesystem Image`
 * The repeater is stopped during the update and restarts by itself. It is refused while transmitting
