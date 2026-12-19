@@ -282,7 +282,7 @@ CWebServer::CWebServer () :
         }
         String Key = request->getParam(0)->name();
         String Param = request->getParam(0)->value();
-        _log->Message ("Received get Key = " + Key + " : Value = " + Param, CLog::DEBUG);
+        LogDebug("Received get Key = " + Key + " : Value = " + Param);
         for (auto Subcriber : _subscribers)
         {
             if (Subcriber != nullptr)
@@ -308,7 +308,7 @@ CWebServer::CWebServer () :
         }
         String Key = request->getParam(0)->name();
         String Param = request->getParam(0)->value();
-        _log->Message ("Received set Key = " + Key + " : Value = " + Param, CLog::DEBUG);
+        LogDebug("Received set Key = " + Key + " : Value = " + Param);
         bool accepted = false;
         for (auto Subcriber : _subscribers)
         {
@@ -512,7 +512,7 @@ void CWebServer::OnTimer30S()
 
 void CWebServer::OnTimer1S()
 {
-    _log->Message("Wifi RSSI = " + String(WiFi.RSSI()),CLog::VERBOSE);
+    LogVerbose("Wifi RSSI = " + String(WiFi.RSSI()));
 }
 
 /*****************************************************************************/

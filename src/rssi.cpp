@@ -79,7 +79,7 @@ bool CRSSI::loadRSSIData()
     }
 
     file.close();
-    _log->Message("RSSI data loaded successfully", true, CLog::Level::DEBUG);
+    LogDebug("RSSI data loaded successfully");
     return true;
 }
 

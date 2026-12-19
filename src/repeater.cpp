@@ -206,17 +206,19 @@ void CRepeater::OnTimer1S()
     }
   }
 
-  _log->Message("RSSI dBm = " + String(_RSSI.dBm) +
+  LogVerbose("RSSI dBm = " + String(_RSSI.dBm) +
     " RSSI S = " +String(_RSSI.S) +
     " RSSI V = " +String(_RSSI.V) +
     " TOT Timer = " + String(_TOT_Counter) +
-    " Squelch = " + String(_squelch),true, CLog::VERBOSE);
+    " Squelch = " + String(_squelch));
 
+#if defined(LOG_VERBOSE)
   CToneDetector tone = _audio->Get1750Tone();
-  _log->Message("Tone Freq = " + String(tone.Frequency()) +
+  LogVerbose("Tone Freq = " + String(tone.Frequency()) +
     " Purity = " + String(tone.Purity()) +
     " Level = " + String(tone.Level()) +
-    " Detected = " + String((int)tone.Detected()),true, CLog::VERBOSE);
+    " Detected = " + String((int)tone.Detected()));
+#endif
 }
 
 /*****************************************************************************/
@@ -471,7 +473,7 @@ void CRepeater::Apply(const Setting& pSetting)
       return;
     }
   }
-  _log->Message("Setting " + String((int)pSetting.id) + " = " + String(pSetting.value), CLog::DEBUG);
+  LogDebug("Setting " + String((int)pSetting.id) + " = " + String(pSetting.value));
   _dirty = true;
   _dirtySince = millis();
 }

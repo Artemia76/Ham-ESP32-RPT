@@ -34,6 +34,7 @@ fp-info-cache
 *.csv
 *.zip
 
+# Former WiFi credentials, no longer used: it may still hold a password
 include/env.hpp
 
 # clangd (generated, machine specific)
