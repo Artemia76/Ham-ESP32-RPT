@@ -24,6 +24,7 @@
 #ifndef WEBSERVER_HPP
 #define WEBSERVER_HPP
 
+#include <DNSServer.h>
 #include <ESPAsyncWebServer.h>
 #include <atomic>
 #include <vector>
@@ -33,6 +34,7 @@
 #include "timer.hpp"
 #include "webserverevent.hpp"
 #include "log.hpp"
+#include "netconfig.hpp"
 #include "singleton.hpp"
 #include "usermanager.hpp"
 
@@ -55,12 +57,12 @@ class CWebServer : public CSingleTon<CWebServer>, CAppEvent
 public:
 
     /**
-     * @brief True once the HTTP server has been started
+     * @brief True once the web interface has been reachable, the setup portal does not count
      */
     bool IsOnline() const { return _serverStarted; }
 
     /**
-     * @brief Connect to the WiFi, once every module able to answer requests is ready
+     * @brief Connect to the WiFi or open the setup portal, once every module able to answer requests is ready
      */
     void Start();
 
@@ -130,9 +132,10 @@ private:
      */
     CLog* _log;
 
-    // Wifi credential
-    const char* _ssid;
-    const char* _password;
+    CNetConfig* _network;
+
+    // Setup portal: every name leads to it
+    DNSServer _dns;
 
     // Init State
     bool _initialized;
@@ -152,6 +155,13 @@ private:
     void _unSubscribe (CWebServerEvent* pSubscriber);
     void OnTimer1S ();
     void OnTimer30S ();
+    void RegisterPortal ();
+    void StartPortal ();
+
+    /// Network settings, used by the portal and by the system tab
+    static void SendNetwork (AsyncWebServerRequest *request);
+    static void SaveNetwork (AsyncWebServerRequest *request);
+
     static String GetToken(AsyncWebServerRequest *request);
 
     /// Send a page, or the recovery page if the web files are missing

@@ -25,6 +25,7 @@
 #include "webserver.hpp"
 #include "app.hpp"
 #include "audio.hpp"
+#include "netconfig.hpp"
 #include "repeater.hpp"
 #include "streamer.hpp"
 #include "txguard.hpp"
@@ -33,16 +34,45 @@
 CApp* Application;
 
 /**
+ * @brief Startup delay, during which the button may be held to open the setup portal
+ * @return true if the button was held, it is released then
+ */
+static bool IsSetupRequested()
+{
+  constexpr int STEP_MS = 50;
+  pinMode(ANNONCE_BTN, INPUT_PULLUP);
+  int held = 0;
+  for (int i = 0; i < 5000 / STEP_MS; i++)
+  {
+    delay(STEP_MS);
+    held = digitalRead(ANNONCE_BTN) == LOW ? held + 1 : 0;
+  }
+  // Not after a software restart: a stuck button would open the portal again and again
+  esp_reset_reason_t reason = esp_reset_reason();
+  if ((reason != ESP_RST_POWERON && reason != ESP_RST_EXT) || held < 3000 / STEP_MS) return false;
+
+  // Both LEDs: the button can be released. The repeater would take a later release for a call
+  pinMode(RX_LED, OUTPUT);
+  pinMode(TX_LED, OUTPUT);
+  digitalWrite(RX_LED, HIGH);
+  digitalWrite(TX_LED, HIGH);
+  for (int i = 0; i < 30000 / STEP_MS && digitalRead(ANNONCE_BTN) == LOW; i++) delay(STEP_MS);
+  delay(STEP_MS);
+  return true;
+}
+
+/**
  * @brief Initialize MCU
  * 
  */
 void setup(void)
 {
   TxGuard::Init(); // Transmitter off before anything else
-  delay(5000);
+  bool portal = IsSetupRequested();
   Application = CApp::Create();
   CRepeater::Create();
   CUserManager::Create();
+  if (portal) CNetConfig::Create()->OpenPortal();
   CStreamer::Create();
   CWebServer::Create()->Start();
   CStreamer::Create()->Start();
