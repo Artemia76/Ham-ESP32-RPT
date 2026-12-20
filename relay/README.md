@@ -1,6 +1,7 @@
 # Relais de diffusion audio
 
-L'ESP32 envoie un seul flux à ce relais, qui le diffuse au public. La charge du répéteur ne dépend donc pas du
+L'ESP32 envoie un seul flux à ce relais, qui le diffuse au public avec l'état du répéteur : signal reçu (S-mètre), réception
+(RX) et émission (TX). La charge du répéteur ne dépend donc pas du
 nombre d'auditeurs, et son interface web n'est jamais exposée sur Internet.
 
 ```
@@ -16,7 +17,14 @@ Il faut une machine (PC, Raspberry Pi...) avec Docker, sur le même réseau que 
 2. `docker compose up -d --build`
 3. Dans l'interface du répéteur, onglet « Système », carte « Diffusion audio » : adresse de cette machine, port 8010,
    valeur de `RELAY_TOKEN`, puis activer. L'état doit passer à « connectée ».
-4. Écouter sur `http://<adresse de la machine>:8000/`
+4. Écouter sur `http://<adresse de la machine>:8000/`. La même page montre l'état du répéteur, mis à jour chaque seconde.
+
+Les réglages restent dans l'interface du répéteur, avec un compte : la page publique ne montre que l'état et le son.
+
+## Mise à jour
+
+Mettre à jour le relais **avant** le répéteur : un firmware récent envoie l'état, qu'un ancien relais refuse (diffusion
+« refusée »). Un relais récent accepte les anciens firmwares, sans état. `docker compose up -d --build` suffit.
 
 ## Ouverture sur Internet
 
@@ -29,3 +37,5 @@ Il faut une machine (PC, Raspberry Pi...) avec Docker, sur le même réseau que 
 ## Dépannage
 
 `docker compose logs -f receiver` affiche les connexions du répéteur. Le flux est silencieux hors émission : c'est normal.
+La page indique « Répéteur hors ligne » si le répéteur n'envoie plus rien depuis 10 s, et « Relais de diffusion
+indisponible » si le relais lui-même ne répond plus.

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Gianni Peschiutta (F4IKZ)
+# SPDX-License-Identifier: GPL-3.0-or-later
 services:
   icecast:
     build: .
@@ -9,6 +11,8 @@ services:
       MAX_LISTENERS: ${MAX_LISTENERS:-20}
     ports:
       - "${LISTEN_BIND:-0.0.0.0}:${LISTEN_PORT:-8000}:8000"
+    volumes:
+      - live:/opt/relay/web/live:ro
 
   receiver:
     build: .
@@ -20,6 +24,8 @@ services:
       RELAY_TOKEN: ${RELAY_TOKEN:?see .env.example}
       STREAM_NAME: ${STREAM_NAME:-Ham repeater}
       OUTPUT_URL: icecast://source:${SOURCE_PASSWORD}@icecast:8000/repeater.mp3
+    volumes:
+      - live:/opt/relay/web/live
     ports:
       # Local network only: never forward this port from the Internet
       - "${RELAY_BIND:-0.0.0.0}:${RELAY_PORT:-8010}:8010"
@@ -36,3 +42,4 @@ services:
 
 volumes:
   caddy:
+  live: # State of the repeater, shown on the public page

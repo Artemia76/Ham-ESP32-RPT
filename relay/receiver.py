@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Gianni Peschiutta (F4IKZ)
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Receive the repeater audio and send it to Icecast through ffmpeg.
 
-Protocol (TCP): the repeater sends "HAMRPT1 <token>\\n", gets "OK\\n", then sends frames made
-of a type (1 byte), a length (2 bytes, big endian) and data.
+Protocol (TCP): the repeater sends "HAMRPT2 <token>\\n" ("HAMRPT1" for the first firmwares),
+gets "OK\\n", then sends frames made of a type (1 byte), a length (2 bytes, big endian) and data.
 Type 'A': mu-law, 22050 Hz, mono. Type 'K': keep alive, empty.
+Type 'S' (version 2): state of the repeater, S-meter (1 byte), then bit 0: RX, bit 1: TX.
+
+The state is written to STATUS_FILE each second, for the public page.
 
 The repeater only sends its transmissions: silence is added here, to keep the public
 stream running continuously.
 """
 import asyncio
 import hmac
+import json
 import logging
 import os
 import signal
@@ -23,6 +29,9 @@ MAX_BUFFER = RATE * 3       # Oldest audio is dropped above, limits the delay
 TICK = 0.04
 FRAME_TIMEOUT = 15          # The repeater sends a keep alive every 5 s
 LOGIN_TIMEOUT = 5
+VERSIONS = (b"HAMRPT1", b"HAMRPT2")
+STATUS_PERIOD = 1
+STATUS_TIMEOUT = 10         # The repeater sends its state at least every 2 s
 
 log = logging.getLogger("receiver")
 
@@ -56,17 +65,66 @@ class Mixer:
         return data
 
 
+class Status:
+    """Last state received from the repeater, for the public page."""
+
+    def __init__(self):
+        self.s = 0
+        self.rx = False
+        self.tx = False
+        self.received = None  # Time of the last state, None while disconnected
+
+    def update(self, data, now):
+        if len(data) != 2:
+            raise ValueError("bad state frame")
+        self.s = min(data[0], 13)
+        self.rx = bool(data[1] & 1)
+        self.tx = bool(data[1] & 2)
+        self.received = now
+
+    def disconnected(self):
+        self.received = None
+
+    def to_json(self, now, wall_time):
+        online = self.received is not None and now - self.received < STATUS_TIMEOUT
+        state = {"online": online, "time": int(wall_time)}
+        if online:
+            state.update(s=self.s, rx=self.rx, tx=self.tx)
+        return json.dumps(state)
+
+
+def write_status(path, text):
+    """Replace the file at once: the web server never reads a partial one."""
+    temporary = path + ".tmp"
+    with open(temporary, "w") as output:
+        output.write(text)
+    os.replace(temporary, path)
+
+
+async def publish(status, path):
+    while True:
+        try:
+            write_status(path, status.to_json(time.monotonic(), time.time()))
+        except OSError as error:
+            log.warning("unable to write %s: %s", path, error)
+            await asyncio.sleep(30)
+        await asyncio.sleep(STATUS_PERIOD)
+
+
 class Receiver:
-    def __init__(self, token, mixer):
+    def __init__(self, token, mixer, status=None):
         self.token = token.encode()
         self.mixer = mixer
+        self.status = status or Status()
         self.current = None  # Only one repeater at a time
 
     async def handle(self, reader, writer):
         peer = writer.get_extra_info("peername")
         try:
             line = await asyncio.wait_for(reader.readline(), LOGIN_TIMEOUT)
-            if not hmac.compare_digest(line.rstrip(b"\r\n"), b"HAMRPT1 " + self.token):
+            version, _, token = line.rstrip(b"\r\n").partition(b" ")
+            # Always compare the token, so that the time does not tell what was wrong
+            if not hmac.compare_digest(token, self.token) or version not in VERSIONS:
                 log.warning("%s refused", peer)
                 await asyncio.sleep(1)
                 writer.write(b"NO\n")
@@ -84,6 +142,8 @@ class Receiver:
                     reader.readexactly(int.from_bytes(header[1:], "big")), FRAME_TIMEOUT)
                 if header[:1] == b"A":
                     self.mixer.push(data, time.monotonic())
+                elif header[:1] == b"S":
+                    self.status.update(data, time.monotonic())
                 elif header[:1] != b"K":
                     log.warning("%s sent an unknown frame", peer)
                     return
@@ -92,6 +152,7 @@ class Receiver:
         finally:
             if self.current is writer:
                 self.current = None
+                self.status.disconnected()
             writer.close()
 
 
@@ -138,14 +199,17 @@ async def main():
     if not 16 <= len(token) <= 64:
         sys.exit("RELAY_TOKEN must have 16 to 64 characters")
     mixer = Mixer()
-    receiver = Receiver(token, mixer)
+    status = Status()
+    receiver = Receiver(token, mixer, status)
     server = await asyncio.start_server(receiver.handle, "0.0.0.0", int(os.environ.get("RELAY_PORT", "8010")), limit=4096)
     task = asyncio.current_task()
     for name in (signal.SIGTERM, signal.SIGINT):
         asyncio.get_running_loop().add_signal_handler(name, task.cancel)
     async with server:
         try:
-            await play(mixer, os.environ["OUTPUT_URL"], os.environ.get("STREAM_NAME", "Ham repeater"))
+            await asyncio.gather(
+                play(mixer, os.environ["OUTPUT_URL"], os.environ.get("STREAM_NAME", "Ham repeater")),
+                publish(status, os.environ.get("STATUS_FILE", "/opt/relay/web/live/status.json")))
         except asyncio.CancelledError:
             pass
 

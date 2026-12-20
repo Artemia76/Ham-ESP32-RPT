@@ -1,4 +1,6 @@
 <!DOCTYPE html>
+<!-- Copyright (c) 2025 Gianni Peschiutta (F4IKZ)
+     SPDX-License-Identifier: GPL-3.0-or-later -->
 <html lang="fr">
 <head>
     <title>Administration du relais</title>
@@ -199,6 +201,20 @@
                 <input type="password" id="streamToken" placeholder="Jeton (16 caractères min.)" minlength="16" maxlength="64" autocomplete="off">
                 <button class="btn-action" type="submit">Enregistrer</button>
             </form>
+        </div>
+
+        <div class="card">
+            <h3>Réseau</h3>
+            <p>Le relais redémarre pour essayer les nouveaux réglages. Sans connexion au bout de 2 minutes, il revient aux précédents.</p>
+            <p id="networkFailed" class="hidden"></p>
+            <form id="networkForm" style="display: flex; gap: 1rem; flex-wrap: wrap; align-items: center;">
+                <input type="text" id="networkSsid" placeholder="Réseau WiFi" maxlength="32" autocomplete="off" required>
+                <input type="password" id="networkPassword" minlength="8" maxlength="63" autocomplete="new-password">
+                <label>http://<input type="text" id="networkHostname" placeholder="Nom du relais" maxlength="31"
+                    pattern="[A-Za-z0-9]([A-Za-z0-9\-]*[A-Za-z0-9])?" title="Lettres, chiffres et tirets" required>.local</label>
+                <button class="btn-action" type="submit">Enregistrer et redémarrer</button>
+            </form>
+            <p id="networkStatus"></p>
         </div>
 
         <div class="card">

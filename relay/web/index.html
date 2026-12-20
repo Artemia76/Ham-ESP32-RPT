@@ -1,20 +1,44 @@
 <!DOCTYPE html>
+<!-- Copyright (c) 2026 Gianni Peschiutta (F4IKZ)
+     SPDX-License-Identifier: GPL-3.0-or-later -->
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Écoute du répéteur</title>
+    <title>Répéteur</title>
     <style>
         body { font-family: Verdana, sans-serif; margin: 0; }
         h1 { background: #ff9800; margin: 0; padding: 1rem; font-size: 1.5rem; }
         main { background: #9e9e9e; margin: 1rem; padding: 1.5rem; border-radius: 1rem; }
         button { background: green; color: white; border: none; border-radius: 0.5rem; padding: 1rem 2rem; font-size: 1.1rem; cursor: pointer; }
         button.on { background: #444; }
+        .state { display: flex; flex-wrap: wrap; align-items: center; gap: 1.5rem; margin-bottom: 1.5rem; }
+        .smeter { flex: 1; min-width: 14rem; }
+        .smeter b { font-size: 1.4rem; }
+        .bar { position: relative; height: 1.5rem; margin-top: 0.3rem; border: 1px solid #000; background: #e0e0e0; }
+        .bar div { height: 100%; width: 0; background: green; transition: width 0.3s; }
+        .bar span { position: absolute; top: 0; bottom: 0; left: 69%; width: 3px; background: black; }
+        .lamp { padding: 0.5rem 1.2rem; border-radius: 0.5rem; background: #444; color: #bbb; font-weight: bold; font-size: 1.2rem; }
+        .lamp.rx { background: green; color: white; }
+        .lamp.tx { background: #cf063c; color: white; }
+        /* Same rhythm as the LEDs of the repeater */
+        .lamp.blink { animation: blink 1s step-end infinite; }
+        @keyframes blink { 50% { background: #444; } }
+        .offline .smeter, .offline .lamp { opacity: 0.4; }
     </style>
 </head>
 <body>
-    <h1>Écoute du répéteur</h1>
+    <h1>Répéteur</h1>
     <main>
+        <div class="state offline" id="state">
+            <div class="smeter">
+                Signal reçu : <b id="sValue">--</b>
+                <div class="bar"><div id="sBar"></div><span></span></div>
+            </div>
+            <div class="lamp" id="rx">RX</div>
+            <div class="lamp" id="tx">TX</div>
+        </div>
+        <p id="online">Connexion au répéteur...</p>
         <button id="play">Écouter</button>
         <p id="status">Le flux est silencieux quand le répéteur n'émet pas.</p>
     </main>
@@ -37,6 +61,47 @@
             };
             audio.play().catch(() => {});
         }
+
+        // State of the repeater. The relay rewrites it each second: if it no longer changes,
+        // the relay itself is stopped (no clock comparison, the visitor's one may be wrong)
+        const STALE_MS = 10000;
+        let lastTime = null, lastChange = Date.now();
+        function showState(state) {
+            const online = Boolean(state && state.online);
+            const set = (id, text) => { document.getElementById(id).textContent = text; };
+            document.getElementById('state').classList.toggle('offline', !online);
+            set('online', state === null ? 'Relais de diffusion indisponible.' :
+                online ? 'Répéteur en ligne.' : 'Répéteur hors ligne.');
+            const s = online ? state.s : 0;
+            set('sValue', !online ? '--' : s <= 9 ? 'S' + s : 'S9+' + (s - 9) * 10);
+            const bar = document.getElementById('sBar');
+            bar.style.width = (s / 13 * 100) + '%';
+            // Red above S9, which is at 9/13 of the whole scale
+            const red = 9 / s * 100;
+            bar.style.background = s > 9 ? `linear-gradient(to right, green ${red}%, red ${red}%)` : '';
+            // Like the LEDs of the repeater: RX while listening, blinking with a carrier,
+            // TX while transmitting, blinking without carrier (state.rx is the carrier)
+            const lamp = (id, on, blink) => {
+                document.getElementById(id).classList.toggle(id, on);
+                document.getElementById(id).classList.toggle('blink', on && blink);
+            };
+            lamp('rx', online && !state.tx, state?.rx);
+            lamp('tx', online && state.tx, !state?.rx);
+        }
+        async function pollState() {
+            try {
+                const response = await fetch('/live/status.json?t=' + Date.now(), { cache: 'no-store' });
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                const state = await response.json();
+                if (state.time !== lastTime) { lastTime = state.time; lastChange = Date.now(); }
+                showState(Date.now() - lastChange > STALE_MS ? null : state);
+            } catch (err) {
+                showState(null);
+            }
+            setTimeout(pollState, document.hidden ? 10000 : 1000);
+        }
+        pollState();
+
         button.onclick = () => {
             const listen = !button.classList.contains('on');
             button.classList.toggle('on', listen);

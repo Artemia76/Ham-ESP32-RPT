@@ -5,7 +5,8 @@
  * @version 0.1
  * @date 2025-02-13
  * 
- * @copyright Copyright (c) 2025
+ * @copyright Copyright (c) 2025 Gianni Peschiutta (F4IKZ)
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * 
  * This program is free software: you can redistribute it and/or modify
@@ -22,7 +23,6 @@
  */
 
 #include "log.hpp"
-#include "env.hpp"
 
 /*****************************************************************************/
 

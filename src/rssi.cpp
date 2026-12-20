@@ -5,7 +5,8 @@
  * @version 0.1
  * @date 2025-07-20
  * 
- * @copyright Copyright (c) 2025
+ * @copyright Copyright (c) 2025 Gianni Peschiutta (F4IKZ)
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * 
  * This program is free software: you can redistribute it and/or modify
@@ -79,7 +80,7 @@ bool CRSSI::loadRSSIData()
     }
 
     file.close();
-    _log->Message("RSSI data loaded successfully", true, CLog::Level::DEBUG);
+    LogDebug("RSSI data loaded successfully");
     return true;
 }
 

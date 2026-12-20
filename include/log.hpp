@@ -5,7 +5,8 @@
  * @version 0.1
  * @date 2025-02-13
  * 
- * @copyright Copyright (c) 2025
+ * @copyright Copyright (c) 2025 Gianni Peschiutta (F4IKZ)
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * 
  * This program is free software: you can redistribute it and/or modify
@@ -39,9 +40,9 @@ public:
      */
      enum Level
      {
-        NORMAL = 0,
+        ERROR = 0,
         WARNING,
-        ERROR,
+        NORMAL,
         DEBUG,
         VERBOSE
      };
@@ -72,4 +73,18 @@ private:
      */
     Level _level;
 };
+
+// Messages of the "debug" environment (see platformio.ini), not compiled otherwise
+#if defined(LOG_DEBUG) || defined(LOG_VERBOSE)
+#define LogDebug(pMessage) CLog::Create()->Message(pMessage, CLog::DEBUG)
+#else
+#define LogDebug(pMessage) do {} while (0)
+#endif
+
+#if defined(LOG_VERBOSE)
+#define LogVerbose(pMessage) CLog::Create()->Message(pMessage, CLog::VERBOSE)
+#else
+#define LogVerbose(pMessage) do {} while (0)
+#endif
+
 #endif //LOG_HPP

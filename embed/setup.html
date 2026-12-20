@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026 Gianni Peschiutta (F4IKZ)
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Configuration - HAM-ESP32-RPT</title>
+    <style>
+        body { font-family: Verdana, sans-serif; margin: 0; }
+        h1 { background: #ff9800; margin: 0; padding: 1rem; font-size: 1.3rem; }
+        form, #done { background: #ddd; margin: 1rem auto; padding: 1rem; border-radius: 0.5rem; max-width: 30rem; }
+        label { display: block; margin-top: 1rem; }
+        input, select, button { box-sizing: border-box; width: 100%; padding: 0.6rem; margin-top: 0.3rem; font-size: 1rem; }
+        input[type=checkbox] { width: auto; }
+        #save { background: #ff9800; border: 0; border-radius: 0.3rem; margin-top: 1.5rem; font-weight: bold; }
+        small { display: block; margin-top: 0.3rem; }
+        .error { color: #8b0000; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <h1>HAM-ESP32-RPT : configuration</h1>
+    <form id="setup">
+        <p id="failed" class="error" hidden></p>
+        <label for="networks">Réseaux trouvés</label>
+        <select id="networks"><option value="">Recherche en cours...</option></select>
+        <button type="button" id="refresh">Chercher à nouveau</button>
+        <label for="ssid">Nom du réseau WiFi (2,4 GHz)</label>
+        <input id="ssid" maxlength="32" autocomplete="off" autocapitalize="none" required>
+        <label for="password">Mot de passe</label>
+        <input id="password" type="password" minlength="8" maxlength="63" autocomplete="off">
+        <label><input id="show" type="checkbox"> Afficher le mot de passe</label>
+        <small id="passwordHelp">Vide pour un réseau ouvert</small>
+        <label for="hostname">Nom du relais sur le réseau</label>
+        <input id="hostname" maxlength="31" pattern="[A-Za-z0-9]([A-Za-z0-9\-]*[A-Za-z0-9])?"
+            title="Lettres, chiffres et tirets" autocomplete="off" autocapitalize="none" required>
+        <button id="save">Enregistrer et redémarrer</button>
+        <p id="status" class="error"></p>
+    </form>
+    <div id="done" hidden>
+        <p><b>Réglages enregistrés, le relais redémarre.</b></p>
+        <p>Reconnecte-toi au réseau <b id="doneSsid"></b>, puis ouvre <a id="doneLink"></a> d'ici une minute.</p>
+        <p>Si la connexion échoue, les réglages sont abandonnés au bout de 2 minutes environ. Sans réglages précédents,
+            ce réseau de configuration revient alors.</p>
+    </div>
+    <script>
+        'use strict';
+        const $ = id => document.getElementById(id);
+
+        async function loadNetworks(refresh) {
+            $('refresh').disabled = true;
+            $('networks').replaceChildren(new Option('Recherche en cours...', ''));
+            let result = { scanning: true, networks: [] };
+            for (let i = 0; i < 20 && result.scanning; i++) {
+                // The radio leaves the channel of the portal while scanning: an answer may be lost
+                try {
+                    result = await (await fetch('/setup/networks' + (refresh ? '?refresh=1' : ''))).json();
+                    refresh = false;
+                } catch (err) { /* Try again */ }
+                if (result.scanning) await new Promise(r => setTimeout(r, 1000));
+            }
+            // Same name on several access points: keep the strongest
+            const best = new Map();
+            for (const n of result.networks) {
+                if (n.ssid && !(best.has(n.ssid) && best.get(n.ssid).rssi >= n.rssi)) best.set(n.ssid, n);
+            }
+            const sorted = [...best.values()].sort((a, b) => b.rssi - a.rssi);
+            $('networks').replaceChildren(new Option(sorted.length ? 'Choisir...' : 'Aucun réseau trouvé', ''),
+                ...sorted.map(n => new Option(`${n.ssid} (${n.rssi} dBm${n.open ? ', ouvert' : ''})`, n.ssid)));
+            $('refresh').disabled = false;
+        }
+
+        async function loadStatus() {
+            const status = await (await fetch('/setup/status')).json();
+            $('ssid').value = status.ssid;
+            $('hostname').value = status.hostname;
+            if (status.hasPassword) $('passwordHelp').innerText = 'Vide : mot de passe inchangé pour le même réseau, sinon réseau ouvert';
+            if (status.failed) {
+                $('failed').hidden = false;
+                $('failed').textContent = `Connexion impossible à « ${status.failed} » : vérifie le nom et le mot de passe.`;
+            }
+        }
+
+        $('networks').onchange = () => { if ($('networks').value) { $('ssid').value = $('networks').value; $('password').focus(); } };
+        $('refresh').onclick = () => loadNetworks(true);
+        $('show').onchange = () => { $('password').type = $('show').checked ? 'text' : 'password'; };
+        $('setup').onsubmit = async e => {
+            e.preventDefault();
+            $('save').disabled = true;
+            $('status').innerText = '';
+            const data = { ssid: $('ssid').value, password: $('password').value, hostname: $('hostname').value };
+            try {
+                const response = await fetch('/setup/save', { method: 'POST', body: new URLSearchParams(data) });
+                if (response.ok) {
+                    $('doneSsid').textContent = data.ssid;
+                    $('doneLink').textContent = $('doneLink').href = `http://${data.hostname}.local`;
+                    $('setup').hidden = true;
+                    $('done').hidden = false;
+                    return;
+                }
+                $('status').innerText = 'Réglages refusés : mot de passe de 8 à 63 caractères sans accent';
+            } catch (err) {
+                $('status').innerText = 'Pas de réponse du relais, réessaie';
+            }
+            $('save').disabled = false;
+        };
+        loadStatus().catch(() => {});
+        loadNetworks(false);
+    </script>
+</body>
+</html>

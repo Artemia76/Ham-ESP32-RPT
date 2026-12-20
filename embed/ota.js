@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Gianni Peschiutta (F4IKZ)
+// SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 
 // Firmware and web files update, shared by the main page and the recovery page.

@@ -5,7 +5,8 @@
  * @version 0.1
  * @date 2025-02-13
  * 
- * @copyright Copyright (c) 2025
+ * @copyright Copyright (c) 2025 Gianni Peschiutta (F4IKZ)
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * 
  * This program is free software: you can redistribute it and/or modify
@@ -43,7 +44,7 @@ CRepeater::CRepeater() :
     _squelch(6),
     _ina219(0x40),
     _ina219_ok(false),
-    _start_message("louise2.wav"),
+    _start_message("welcome.wav"),
     _end_message("end.wav"),
     _beep("beep.wav"),
     _t1s(1000,std::bind(&CRepeater::OnTimer1S,this)),
@@ -206,17 +207,19 @@ void CRepeater::OnTimer1S()
     }
   }
 
-  _log->Message("RSSI dBm = " + String(_RSSI.dBm) +
+  LogVerbose("RSSI dBm = " + String(_RSSI.dBm) +
     " RSSI S = " +String(_RSSI.S) +
     " RSSI V = " +String(_RSSI.V) +
     " TOT Timer = " + String(_TOT_Counter) +
-    " Squelch = " + String(_squelch),true, CLog::VERBOSE);
+    " Squelch = " + String(_squelch));
 
+#if defined(LOG_VERBOSE)
   CToneDetector tone = _audio->Get1750Tone();
-  _log->Message("Tone Freq = " + String(tone.Frequency()) +
+  LogVerbose("Tone Freq = " + String(tone.Frequency()) +
     " Purity = " + String(tone.Purity()) +
     " Level = " + String(tone.Level()) +
-    " Detected = " + String((int)tone.Detected()),true, CLog::VERBOSE);
+    " Detected = " + String((int)tone.Detected()));
+#endif
 }
 
 /*****************************************************************************/
@@ -471,7 +474,7 @@ void CRepeater::Apply(const Setting& pSetting)
       return;
     }
   }
-  _log->Message("Setting " + String((int)pSetting.id) + " = " + String(pSetting.value), CLog::DEBUG);
+  LogDebug("Setting " + String((int)pSetting.id) + " = " + String(pSetting.value));
   _dirty = true;
   _dirtySince = millis();
 }
@@ -497,10 +500,10 @@ void CRepeater::LeaveMaintenance()
 
 /*****************************************************************************/
 
-void CRepeater::RequestRestart()
+bool CRepeater::RequestRestart(TickType_t pWait)
 {
   Setting setting = {Setting::RESTART, 1};
-  xQueueSend(_commands, &setting, portMAX_DELAY);
+  return xQueueSend(_commands, &setting, pWait) == pdTRUE;
 }
 
 /*****************************************************************************/
@@ -545,6 +548,8 @@ void CRepeater::OnTimerRSSI()
     _ina219_ok = _ina219.begin();
     if (_ina219_ok) _log->Message("INA219 found");
   }
+
+  _publicS = _RSSI.S;
 
   // Carriage Detect changes only if the level is stable
   bool carrier = (_RSSI.S >= _squelch);
