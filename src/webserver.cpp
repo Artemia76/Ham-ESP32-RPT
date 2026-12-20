@@ -505,6 +505,13 @@ void CWebServer::WiFiStationDisconnected(WiFiEvent_t event, WiFiEventInfo_t info
     if (_connected) _log->Message ("WiFi lost connection. Reason: " + String(info.wifi_sta_disconnected.reason));
     else LogDebug("WiFi connection failed. Reason: " + String(info.wifi_sta_disconnected.reason));
     _connected = false;
+    if (_driverRetry)
+    {
+        // Already done by the driver: a second try at the same time is refused
+        _driverRetry = false;
+        _failures--;
+        return;
+    }
     _retryAt = millis() + wait;
     _retryPending = true;
 }
