@@ -1,7 +1,12 @@
 // Copyright (c) 2026 Gianni Peschiutta (F4IKZ)
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Names and files of the announces, with the files delivered with the firmware
+#include <cstdint>
+// Same macro as Arduino.h: it silently replaces any function of this name
+inline uint16_t makeWord(uint16_t w) { return w; }
+#define word(...) makeWord(__VA_ARGS__)
 #include "wavfile.hpp"
+#undef word
 #include "check.hpp"
 #include <fstream>
 #include <iterator>

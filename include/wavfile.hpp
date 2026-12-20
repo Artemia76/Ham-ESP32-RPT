@@ -60,15 +60,15 @@ inline bool IsValidAnnounceName (const char* pName)
  */
 inline bool IsValidWav (const uint8_t* pData, size_t pSize)
 {
-    auto word = [pData](size_t pos) { return (uint32_t)(pData[pos] | pData[pos + 1] << 8); };
-    auto dword = [word](size_t pos) { return word(pos) | word(pos + 2) << 16; };
+    auto u16 = [pData](size_t pos) { return (uint32_t)(pData[pos] | pData[pos + 1] << 8); };
+    auto u32 = [u16](size_t pos) { return u16(pos) | u16(pos + 2) << 16; };
 
     if (pSize <= WAV_HEADER || pSize > WAV_MAX_SIZE || pSize % 2 != 0) return false;
-    return memcmp(pData, "RIFF", 4) == 0 && dword(4) == pSize - 8 &&
-        memcmp(pData + 8, "WAVEfmt ", 8) == 0 && dword(16) == 16 &&
-        word(20) == 1 && word(22) == 1 && dword(24) == WAV_RATE &&
-        dword(28) == WAV_BYTES_PER_S && word(32) == 2 && word(34) == 16 &&
-        memcmp(pData + 36, "data", 4) == 0 && dword(40) == pSize - WAV_HEADER;
+    return memcmp(pData, "RIFF", 4) == 0 && u32(4) == pSize - 8 &&
+        memcmp(pData + 8, "WAVEfmt ", 8) == 0 && u32(16) == 16 &&
+        u16(20) == 1 && u16(22) == 1 && u32(24) == WAV_RATE &&
+        u32(28) == WAV_BYTES_PER_S && u16(32) == 2 && u16(34) == 16 &&
+        memcmp(pData + 36, "data", 4) == 0 && u32(40) == pSize - WAV_HEADER;
 }
 
 #endif //WAVFILE_HPP
