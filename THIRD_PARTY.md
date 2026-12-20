@@ -29,8 +29,17 @@ Icecast (GPL-2.0), FFmpeg (LGPL-2.1 or later, GPL for some parts), Caddy (Apache
 
 ## Documents
 
-The data sheets, schematics and pictures of components in `doc/` belong to their manufacturers (Cirrus Logic, Digilent,
-Espressif Systems). They are not covered by the license of this project.
+The documents of the manufacturers are not distributed here:
+
+- [ESP32-S3 data sheet](https://documentation.espressif.com/esp32-s3_datasheet_en.pdf)
+- [ESP32-S3-DevKitC-1 board and pinout](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html)
+- [CS4344 data sheet](https://statics.cirrus.com/pubs/proDatasheet/CS4344-45-48_F2.pdf) (audio output)
+- [CS5343 data sheet](https://statics.cirrus.com/pubs/proDatasheet/CS5343-44_F5.pdf) (audio input)
+- [Pmod I2S2 reference and schematic](https://digilent.com/reference/pmod/pmodi2s2/start)
+
+## Sounds
+
+The sounds in `data/wav/` were made with sound synthesis for this project.
 
 ## License texts
 
