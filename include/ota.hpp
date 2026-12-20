@@ -77,6 +77,7 @@ private:
     bool _running;   // Update started and not finished
     bool _maintenance;  // Repeater stopped by the update
     bool _filesErased;  // Web files being replaced, restart needed
+    bool _kept;         // Announces of the user in memory
     int _code;       // HTTP answer
     String _error;
 };

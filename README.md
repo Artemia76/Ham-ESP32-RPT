@@ -211,9 +211,22 @@ The first installation is done with USB. The next ones can be done from the web 
 * The repeater is stopped during the update and restarts by itself. It is refused while transmitting
 * A new firmware is confirmed once audio, WiFi and web server work. Otherwise the previous one comes back within 5 minutes
 * If the web files are lost, the recovery page `http://<address>/recovery` is still available
+* The announces loaded by the user are kept, unless the power is lost while `littlefs.bin` is being sent
 
 The default account is `admin` / `admin`, its password must be changed at the first connection. The web interface uses plain
 HTTP: keep it on a local network or behind a VPN, never open it to the Internet.
+
+### Announces
+
+The `Annonces` tab chooses the start announce, the roger beep and the end announce, or none of them. Moderators and
+administrators can load their own files, rename and remove them. Every account can play and download them.
+
+* 10 seconds at most for each file, about 3 MB in total
+* The browser converts the sound (wav, or any format it can read) to 22050 Hz, mono, 16 bits. The repeater refuses the others
+* The browser also plays the files: nothing is transmitted, and the volume set for the repeater is not applied
+* Changes wait for the end of the transmission. The repeater does not answer calls while a file is written, a few seconds
+* The files delivered with the firmware cannot be changed. One of them is used if the chosen file is missing
+* The factory image erases the loaded files. `Télécharger` gives a copy of each one
 
 ### Public audio streaming
 

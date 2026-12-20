@@ -14,7 +14,7 @@
         }
         body { background-color: white; color: black; font-family: Verdana, sans-serif; margin: 0; }
         .header { background: var(--primary); color: black; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
-        .nav-tabs { display: flex; gap: 1rem; padding: 1rem 2rem; background: #f1f1f1; border-bottom: 1px solid #ccc; }
+        .nav-tabs { display: flex; flex-wrap: wrap; gap: 1rem; padding: 1rem 2rem; background: #f1f1f1; border-bottom: 1px solid #ccc; }
         .nav-tab { cursor: pointer; padding: 0.5rem 1rem; border-radius: 0.5rem; transition: background 0.2s; color: #444; }
         .nav-tab.active { background: var(--primary); color: black; }
         .container { padding: 2rem; max-width: 1200px; margin: 0 auto; }
@@ -25,9 +25,19 @@
         .btn-logout { background: #444; color: white; border: none; padding: 0.5rem 1rem; border-radius: 0.5rem; cursor: pointer; }
         .btn-action { background: green; color: white; border: none; padding: 0.5rem 1rem; border-radius: 0.5rem; cursor: pointer; }
         .btn-danger { background: red; color: white; border: none; padding: 0.5rem 1rem; border-radius: 0.5rem; cursor: pointer; }
+        #announcesSection button { margin: 0.15rem 0; }
+        #announcesSection button:disabled { opacity: 0.5; cursor: default; }
+        #announcesSection input, #announcesSection select { max-width: 100%; box-sizing: border-box; }
+        @media (max-width: 600px) {
+            #announcesSection { padding: 1rem; }
+            #announcesSection thead { display: none; }
+            #announcesSection tr { display: block; padding: 0.5rem 0; border-bottom: 1px solid rgba(0,0,0,0.3); }
+            #announcesSection td { display: block; padding: 0.15rem 0; border: none; overflow-wrap: anywhere; }
+        }
         input, select { background: white; border: 1px solid #666; color: black; padding: 0.5rem; border-radius: 0.25rem; }
     </style>
     <script type="text/javascript" src="ota.js" defer></script>
+    <script type="text/javascript" src="announces.js" defer></script>
     <script type="text/javascript" src="script.js" defer></script>
 </head>
 <body>
@@ -45,6 +55,7 @@
 
     <div class="nav-tabs">
         <div id="tabDashboard" class="nav-tab active" onclick="showTab('dashboard')">Tableau de bord</div>
+        <div id="tabAnnounces" class="nav-tab" onclick="showTab('announces')">Annonces</div>
         <div id="tabAdmin" class="nav-tab hidden" onclick="showTab('admin')">Gestion Utilisateurs</div>
         <div id="tabSystem" class="nav-tab hidden" onclick="showTab('system')">Système</div>
         <div id="tabAccount" class="nav-tab" onclick="showTab('account')">Mon compte</div>
@@ -145,6 +156,47 @@
                     <p>Valeur : <span id="EndValue">80</span></p>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <div id="announcesSection" class="container hidden">
+        <div class="card">
+            <h3>Annonces utilisées</h3>
+            <table class="user-table">
+                <tbody id="announceSlots"></tbody>
+            </table>
+            <p id="announceStatus"></p>
+        </div>
+
+        <div class="card hidden" id="announcePlayerCard">
+            <h3>Écoute : <span id="announcePlaying"></span></h3>
+            <audio id="announcePlayer" controls style="width: 100%;"></audio>
+            <p>Lecture par ce navigateur, rien n'est émis. Le volume réglé pour l'antenne n'est pas appliqué.</p>
+        </div>
+
+        <div class="card">
+            <h3>Fichiers</h3>
+            <table class="user-table">
+                <thead>
+                    <tr><th>Nom</th><th>Durée</th><th>Utilisation</th><th>Actions</th></tr>
+                </thead>
+                <tbody id="announceFiles"></tbody>
+            </table>
+            <p id="announceFree"></p>
+        </div>
+
+        <div class="card hidden" id="announceUpload">
+            <h3>Ajouter un fichier</h3>
+            <p>10 secondes maximum. Le son est converti par le navigateur (22050 Hz, mono, 16 bits) avant l'envoi.</p>
+            <form id="announceForm" style="display: flex; gap: 1rem; flex-wrap: wrap; align-items: center;">
+                <input type="file" id="announceFile" accept=".wav,audio/*">
+                <input type="text" id="announceName" placeholder="Nom de l'annonce" maxlength="32" autocomplete="off"
+                    pattern="[A-Za-z0-9]([A-Za-z0-9 _\-]*[A-Za-z0-9_\-])?" title="Lettres sans accent, chiffres, espaces, - et _" required>
+                <button class="btn-logout" type="button" id="announcePreview" disabled>Écouter avant l'envoi</button>
+                <button class="btn-action" type="submit" id="announceSend" disabled>Envoyer</button>
+            </form>
+            <progress id="announceProgress" max="100" value="0" style="width: 100%; margin-top: 1rem;"></progress>
+            <p id="announceInfo"></p>
         </div>
     </div>
 

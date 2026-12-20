@@ -55,6 +55,9 @@ static void TestLine(const char* typed, const char* command, const char* argumen
 }
 
 int main() {
+    const uint32_t delays[] = {1000, 2000, 4000, 8000, 16000, 30000, 30000};
+    for (uint32_t i = 0; i < 7; i++) CHECK(ReconnectDelayMs(i) == delays[i]);
+    CHECK(ReconnectDelayMs(1000000) == 30000);
     TestValidation();
     TestLine("show\r\n", "show", "", "show\r\n");
     TestLine("ssid Ma box \n", "ssid", "Ma box ", "ssid Ma box \r\n");

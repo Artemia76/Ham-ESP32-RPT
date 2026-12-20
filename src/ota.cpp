@@ -28,6 +28,7 @@
 #include <Update.h>
 
 #include "ota.hpp"
+#include "announces.hpp"
 #include "audio.hpp"
 #include "repeater.hpp"
 #include "webserver.hpp"
@@ -56,6 +57,7 @@ COta::COta () :
     _running(false),
     _maintenance(false),
     _filesErased(false),
+    _kept(false),
     _code(0)
 {
     _log = CLog::Create();
@@ -163,6 +165,7 @@ void COta::Begin (AsyncWebServerRequest* pRequest, const uint8_t* pData, size_t 
     _running = false;
     _maintenance = false;
     _filesErased = false;
+    _kept = false;
     _code = 400;
     _error = "Invalid file";
     pRequest->onDisconnect([this, pRequest]()
@@ -194,6 +197,18 @@ void COta::Begin (AsyncWebServerRequest* pRequest, const uint8_t* pData, size_t 
 
     _maintenance = true;
     _log->Message(pFirmware ? "Firmware update" : "Web files update");
+    if (!pFirmware)
+    {
+        // The announces of the user are in the same partition
+        bool busy = CAnnounces::Create()->IsBusy();
+        if (busy || !CAnnounces::Create()->Save())
+        {
+            _code = busy ? 409 : 500;
+            _error = busy ? "Announces are being changed" : "Unable to keep the announces";
+            return;
+        }
+        _kept = true;
+    }
     _running = true;
     if (!Update.begin(pTotal, pFirmware ? U_FLASH : U_FLASHFS) || !Update.setSHA256(hash.c_str()))
     {
@@ -224,12 +239,17 @@ void COta::Fail (int pCode, const String& pError)
 
 void COta::Release ()
 {
-    if (_code == 200 || _filesErased)
+    if (_filesErased)
+    {
+        CAnnounces::Create()->Restore(_code == 200); // Then restarts
+    }
+    else if (_code == 200)
     {
         CRepeater::Create()->RequestRestart();
     }
     else if (_maintenance)
     {
+        if (_kept) CAnnounces::Create()->Discard();
         CRepeater::Create()->LeaveMaintenance();
     }
     _owner = nullptr;

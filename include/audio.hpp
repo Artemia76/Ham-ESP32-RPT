@@ -31,7 +31,6 @@
 #include <AudioTools/FFT/AudioRealFFT.h>
 #include <AudioTools/Disk/AudioSourceLittleFS.h>
 #include <atomic>
-#include <map>
 
 #include "log.hpp"
 #include "app.hpp"
@@ -55,6 +54,18 @@
 
 // CONST
 #define CTCSS_LVL 0.2
+
+/**
+ * @brief Wav files given by their path, without the list of files of the library
+ */
+class CWavSource : public AudioSourceLittleFS
+{
+public:
+    bool begin () override { return LittleFS.begin(); }
+
+    /// The library keeps the last file open, which prevents from removing it
+    void Close () { file.close(); }
+};
 
 /**
  * @brief CAudio class manage audio processing
@@ -111,11 +122,11 @@ public:
     void SetVolume(int pChannel, float pValue);
 
     /**
-     * @brief Play the wav sound in /wav folder on SD Memory 
+     * @brief Play a wav file of the LittleFS memory
      * 
-     * @param pSound : the sound name
+     * @param pPath : its full path, nothing is played if empty
      */
-    void Play(const String& pSound, float pVolume);
+    void Play(const String& pPath, float pVolume);
 
     /**
      * @brief Return the wav player status
@@ -124,6 +135,11 @@ public:
      * @return false if player is idle
      */
     bool IsPlaying ();
+
+    /**
+     * @brief True from the start of a file until it is closed, main loop only
+     */
+    bool IsFileOpen () const { return _is_playing; }
 
     /**
      * @brief True if the audio path is running
@@ -171,7 +187,7 @@ private:
     MultiOutput _multiOutput;
     CToneDetector _tone;
     WAVDecoder _decoder;
-    AudioSourceLittleFS _source;
+    CWavSource _source;
     AudioPlayer _player;
     StreamCopy _inCopier;
     StreamCopy _ctcss_copier;
@@ -183,7 +199,6 @@ private:
     float _mag_threshold;
     bool _is_playing;
     std::recursive_mutex _mutex;
-    std::map <String, File> _catalog;
     static void fftResultCB (AudioFFTBase &fft);
     void fftResult(AudioFFTBase &fft);
 };

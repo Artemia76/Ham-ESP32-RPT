@@ -88,4 +88,16 @@ inline bool PrepareNetSetting (const NetSetting& pCurrent, NetSetting& pWanted)
     return IsValidSsid(pWanted.ssid) && IsValidWifiPassword(pWanted.password) && IsValidHostname(pWanted.hostname);
 }
 
+/**
+ * @brief Delay before a new connection try, after pFailures failed tries in a row
+ * @details 1 s, then twice longer each time, up to 30 s: a restarting access point is
+ *          found again quickly, a missing one is not looked for continuously
+ */
+inline uint32_t ReconnectDelayMs (uint32_t pFailures)
+{
+    constexpr uint32_t FIRST_MS = 1000;
+    constexpr uint32_t MAX_MS = 30000;
+    return pFailures >= 5 ? MAX_MS : FIRST_MS << pFailures; // 1, 2, 4, 8, 16, then 30 s
+}
+
 #endif //NETSETTING_HPP
