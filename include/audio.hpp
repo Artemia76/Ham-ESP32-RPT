@@ -25,6 +25,7 @@
 #define AUDIO_HPP
 
 #include <Preferences.h>
+#include <esp_heap_caps.h>
 #include <AudioTools.h>
 #include <AudioTools/FFT/AudioRealFFT.h>
 #include <AudioTools/Disk/AudioSourceLittleFS.h>
@@ -68,6 +69,17 @@ class CAudio : public CSingleTon<CAudio>, CAppEvent
      */
     friend class CSingleTon <CAudio>;
 public:
+
+    /**
+     * @brief Keep this object in internal RAM
+     * @details Arduino puts objects over 4 KB in PSRAM. The I2S output is part of this one
+     *          and its interrupt also runs during flash writes, when PSRAM is not accessible
+     */
+    static void* operator new (size_t pSize)
+    {
+        return heap_caps_malloc_prefer(pSize, 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT, MALLOC_CAP_8BIT);
+    }
+    static void operator delete (void* pObject) { heap_caps_free(pObject); }
 
     /**
      * @brief Result of the 1750 Hz tone detection, see CToneDetector
