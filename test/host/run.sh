@@ -15,5 +15,6 @@ g++ $flags test_users.cpp ../../src/usermanager.cpp stub/stub.cpp -lcrypto -o "$
 g++ $flags test_net.cpp ../../src/netconfig.cpp stub/stub.cpp -o "$out/net" && "$out/net"
 g++ $flags test_ulaw.cpp -o "$out/ulaw" && "$out/ulaw"
 g++ $flags test_tone.cpp -o "$out/tone" && "$out/tone"
+g++ $flags test_wav.cpp -o "$out/wav" && "$out/wav"
 python3 test_receiver.py
 if command -v node > /dev/null; then node test_ota.js; fi
