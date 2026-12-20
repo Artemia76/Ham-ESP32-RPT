@@ -19,6 +19,9 @@
         .lamp { padding: 0.5rem 1.2rem; border-radius: 0.5rem; background: #444; color: #bbb; font-weight: bold; font-size: 1.2rem; }
         .lamp.rx { background: green; color: white; }
         .lamp.tx { background: #cf063c; color: white; }
+        /* Same rhythm as the LEDs of the repeater */
+        .lamp.blink { animation: blink 1s step-end infinite; }
+        @keyframes blink { 50% { background: #444; } }
         .offline .smeter, .offline .lamp { opacity: 0.4; }
     </style>
 </head>
@@ -74,9 +77,14 @@
             // Red above S9, which is at 9/13 of the whole scale
             const red = 9 / s * 100;
             bar.style.background = s > 9 ? `linear-gradient(to right, green ${red}%, red ${red}%)` : '';
-            // Listening unless it transmits, and state.rx is a received carrier: both while repeating it
-            document.getElementById('rx').classList.toggle('rx', online && (state.rx || !state.tx));
-            document.getElementById('tx').classList.toggle('tx', online && state.tx);
+            // Like the LEDs of the repeater: RX while listening, blinking with a carrier,
+            // TX while transmitting, blinking without carrier (state.rx is the carrier)
+            const lamp = (id, on, blink) => {
+                document.getElementById(id).classList.toggle(id, on);
+                document.getElementById(id).classList.toggle('blink', on && blink);
+            };
+            lamp('rx', online && !state.tx, state?.rx);
+            lamp('tx', online && state.tx, !state?.rx);
         }
         async function pollState() {
             try {
