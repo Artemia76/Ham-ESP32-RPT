@@ -34,6 +34,7 @@
 #include <nvs.h>
 
 #include "webserver.hpp"
+#include "announces.hpp"
 #include "netconfig.hpp"
 #include "ota.hpp"
 #include "usermanager.hpp"
@@ -105,6 +106,7 @@ CWebServer::CWebServer () :
     });
 
     ota->Register(_server);
+    CAnnounces::Create()->Register(_server);
 
     // Slow down password guessing
     _loginLimit.setMaxRequests(10);
@@ -272,6 +274,11 @@ CWebServer::CWebServer () :
     _server.on("/script.js",HTTP_GET, [](AsyncWebServerRequest *request)
     {
         request->send(LittleFS, "/web/script.js", "text/javascript");
+    });
+
+    _server.on("/announces.js",HTTP_GET, [](AsyncWebServerRequest *request)
+    {
+        request->send(LittleFS, "/web/announces.js", "text/javascript");
     });
 
     _server.on("/get",HTTP_POST, [this](AsyncWebServerRequest *request)

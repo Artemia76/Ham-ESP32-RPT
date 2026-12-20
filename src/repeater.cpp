@@ -44,9 +44,6 @@ CRepeater::CRepeater() :
     _squelch(6),
     _ina219(0x40),
     _ina219_ok(false),
-    _start_message("welcome.wav"),
-    _end_message("end.wav"),
-    _beep("beep.wav"),
     _t1s(1000,std::bind(&CRepeater::OnTimer1S,this)),
     _t500ms(500,std::bind(&CRepeater::OnTimer500ms,this)),
     _tRSSI(RSSI_PERIOD_MS,std::bind(&CRepeater::OnTimerRSSI,this)),
@@ -65,6 +62,7 @@ CRepeater::CRepeater() :
   _commands = xQueueCreate(16, sizeof(Setting));
 
   _audio = CAudio::Create();
+  _announces = CAnnounces::Create();
   _mag = _audio->Get1750Threshold();
   _lastCD = _CD;
 
@@ -256,7 +254,7 @@ void CRepeater::Actions(const Steps& pStep)
       //mute input sound still playing welcome
       _audio->SetVolume(0,0.0);
       if ( _audio->IsCTCSSEnabled()) _audio->SetVolume(2,CTCSS_LVL);
-      _audio->Play(_start_message, _StartVol);
+      _audio->Play(_announces->Path(CAnnounces::START), _StartVol);
       break;
     }
     case REPEATER:
@@ -279,7 +277,7 @@ void CRepeater::Actions(const Steps& pStep)
       // If CTCSS is enabled, we enable the osc synth
       if (_audio->IsCTCSSEnabled()) _audio->SetVolume(2,CTCSS_LVL);
       // Play the end message
-      _audio->Play(_end_message, _EndVol);
+      _audio->Play(_announces->Path(CAnnounces::END), _EndVol);
       break;
     }
     case END_TX:
@@ -346,7 +344,7 @@ void CRepeater::OnUpdate()
           // If last repeating during more than 3 Sec, play RogerBeep
           if ((!_audio->IsPlaying())&&(_TOT_Counter >=3))
           {
-              _audio->Play(_beep, _RBVol);
+              _audio->Play(_announces->Path(CAnnounces::BEEP), _RBVol);
           }
           _TOT_Counter = 0;
         }
@@ -484,7 +482,7 @@ void CRepeater::Apply(const Setting& pSetting)
 bool CRepeater::EnterMaintenance()
 {
   std::lock_guard<std::recursive_mutex> lock(_mutex);
-  if (_step != IDLE || _restart) return false;
+  if (_step != IDLE || _restart || _maintenance) return false;
   _maintenance = true;
   TxGuard::SetPTT(false);
   return true;

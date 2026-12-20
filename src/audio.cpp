@@ -46,7 +46,6 @@ namespace
     _mixerIn3(_mixer,2),
     _multiOutput(_mixerIn1,_fft),
     _tone(_info.sample_rate),
-    _source("/wav",".wav"),
     _player(_source,_mixerIn2,_decoder),
     _inCopier(_multiOutput, _in, 1024),
     _ctcss_copier(_mixerIn3,_ctcss),
@@ -117,11 +116,12 @@ namespace
     _player.setAudioInfo(_info);
     _player.setSilenceOnInactive(true);
     _player.setAutoFade(true);
-    _player_ok = _player.begin(0,false);
+    _player.begin(-1,false); // Always false without a first file
+    _player_ok = _source.begin();
     if (!_player_ok)
     {
       // The repeater still works without its announces
-      _log->Message("No wav file, announces disabled");
+      _log->Message("No file system, announces disabled");
     }
 
     //
@@ -204,14 +204,14 @@ void CAudio::SetVolume(int pChannel, float pValue)
 
 /*****************************************************************************/
 
-void CAudio::Play(const String& pSound, float pVolume)
+void CAudio::Play(const String& pPath, float pVolume)
 {
   std::lock_guard<std::recursive_mutex> lock(_mutex);
-  if ((!_audio_ok) || (!_player_ok) || (_is_playing)) return;
+  if ((!_audio_ok) || (!_player_ok) || (_is_playing) || (pPath.isEmpty())) return;
   _is_playing = true;
   SetVolume(1,pVolume);
   _player.setVolume(pVolume);
-  _player.setPath(String("/wav/" + pSound).c_str());
+  _player.setPath(pPath.c_str());
   _player.setAutoNext(false);
   SetVolume(1,pVolume);
   _is_playing = true;
@@ -233,6 +233,7 @@ void CAudio::OnUpdate()
     if (_is_playing && !IsPlaying())
     {
       _is_playing = false;
+      _source.Close();
       SetVolume(1,0.0);
     }
  
@@ -253,6 +254,8 @@ void CAudio::Suspend()
   std::lock_guard<std::recursive_mutex> lock(_mutex);
   _audio_ok = false;
   _player.end();
+  _source.Close();
+  _is_playing = false;
 }
 
 /*****************************************************************************/

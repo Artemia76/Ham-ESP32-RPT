@@ -35,6 +35,7 @@
 #include "timer.hpp"
 #include "singleton.hpp"
 #include "audio.hpp"
+#include "announces.hpp"
 #include "rssi.hpp"
 #include "webserverevent.hpp"
 #include "audiotap.hpp"
@@ -98,8 +99,8 @@ public:
     bool IsCarrier () const { return _CD; }
 
     /**
-     * @brief Stop the repeater during an update
-     * @return false if it is transmitting, nothing is changed then
+     * @brief Stop the repeater during an update or a change of the announces
+     * @return false if it is transmitting or already stopped, nothing is changed then
      */
     bool EnterMaintenance ();
     void LeaveMaintenance ();
@@ -165,6 +166,7 @@ private:
 
     CLog* _log;
     CAudio* _audio;
+    CAnnounces* _announces;
     uint8_t _counter;
     CTimer _t1s;
     CTimer _t500ms;
@@ -197,9 +199,6 @@ private:
     float _mag;
     CRSSI _rssi2signal;
     Preferences _config;
-    String _start_message;
-    String _end_message;
-    String _beep;
     bool _enabled;
     std::recursive_mutex _mutex;
 
