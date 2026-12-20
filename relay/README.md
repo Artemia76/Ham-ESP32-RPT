@@ -34,6 +34,20 @@ Mettre à jour le relais **avant** le répéteur : un firmware récent envoie l'
 - Chaque auditeur consomme environ 50 kbit/s en débit montant ; `MAX_LISTENERS` fixe la limite.
 - Vérifier les conditions réglementaires de rediffusion du trafic radioamateur avant d'ouvrir le flux au public.
 
+## Widget pour un autre site
+
+`widget.html` est une version compacte de la page publique : titre, voyants RX/TX, S-mètre et bouton Écouter. Elle
+s'intègre dans un autre site, par exemple un bloc « HTML personnalisé » de WordPress :
+
+```html
+<iframe src="https://<DOMAIN>/widget.html?titre=Relais%20F1ZLO" title="Répéteur en direct"
+        style="width:100%;max-width:400px;height:160px;border:0"></iframe>
+```
+
+- Le relais doit être en HTTPS (profil `https`) : un site en HTTPS bloque une iframe ou un son en HTTP.
+- `titre` est facultatif (60 caractères au plus, espaces écrits `%20`).
+- Le fond de la page est transparent autour de la carte, qui occupe toute la largeur de l'iframe.
+
 ## Dépannage
 
 `docker compose logs -f receiver` affiche les connexions du répéteur. Le flux est silencieux hors émission : c'est normal.

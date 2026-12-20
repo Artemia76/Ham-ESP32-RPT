@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026 Gianni Peschiutta (F4IKZ)
+     SPDX-License-Identifier: GPL-3.0-or-later
+     Compact page, to show in an iframe on another site (sidebar of about 250 to 400 px).
+     Optional title: widget.html?titre=Relais%20F1ZLO -->
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Répéteur en direct</title>
+    <style>
+        html, body { margin: 0; background: transparent; }
+        body { font-family: Verdana, sans-serif; font-size: 14px; color: #222; }
+        .card { border: 1px solid #ccc; border-radius: 0.6rem; background: #f4f4f4; padding: 0.7rem; }
+        .head { display: flex; align-items: center; gap: 0.4rem; margin-bottom: 0.5rem; }
+        .head h1 { flex: 1; margin: 0; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .lamp { padding: 0.1rem 0.5rem; border-radius: 0.3rem; background: #444; color: #bbb; font-weight: bold; font-size: 0.8rem; }
+        .lamp.rx { background: green; color: white; }
+        .lamp.tx { background: #cf063c; color: white; }
+        /* Same rhythm as the LEDs of the repeater */
+        .lamp.blink { animation: blink 1s step-end infinite; }
+        @keyframes blink { 50% { background: #444; } }
+        .smeter { display: flex; align-items: center; gap: 0.5rem; }
+        .smeter b { min-width: 3.6rem; }
+        .bar { position: relative; flex: 1; height: 0.9rem; border: 1px solid #000; background: #e0e0e0; }
+        .bar div { height: 100%; width: 0; background: green; transition: width 0.3s; }
+        .bar span { position: absolute; top: 0; bottom: 0; left: 69%; width: 2px; background: black; }
+        .offline .smeter, .offline .lamp { opacity: 0.4; }
+        .play { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.6rem; }
+        button { flex: none; background: green; color: white; border: none; border-radius: 0.4rem; padding: 0.45rem 1rem; font-size: 0.9rem; cursor: pointer; }
+        button.on { background: #444; }
+        p { margin: 0; font-size: 0.75rem; color: #555; }
+        #online { margin-top: 0.4rem; }
+    </style>
+</head>
+<body>
+    <div class="card offline" id="state">
+        <div class="head">
+            <h1 id="title">Répéteur en direct</h1>
+            <span class="lamp" id="rx">RX</span>
+            <span class="lamp" id="tx">TX</span>
+        </div>
+        <div class="smeter">
+            <b id="sValue">--</b>
+            <div class="bar" title="Signal reçu"><div id="sBar"></div><span></span></div>
+        </div>
+        <p id="online">Connexion au répéteur...</p>
+        <div class="play">
+            <button id="play">Écouter</button>
+            <p id="status">Silencieux hors émission.</p>
+        </div>
+    </div>
+    <script>
+        // Shorter messages than the full page
+        window.RELAY_TEXT = {
+            playing: 'En écoute, quelques secondes de retard.',
+            failed: 'Flux indisponible, nouvel essai dans 10 s.',
+        };
+        const title = new URLSearchParams(location.search).get('titre');
+        if (title) { document.getElementById('title').textContent = title.slice(0, 60); document.title = title.slice(0, 60); }
+    </script>
+    <script src="relay.js"></script>
+</body>
+</html>
