@@ -56,6 +56,19 @@ function checkImage(type, bytes) {
     return String.fromCharCode(...bytes.subarray(8, 16)) === 'littlefs';
 }
 
+// The sessions are lost by the restart: the repeater is back once this one is refused
+async function waitRestart() {
+    const limit = Date.now() + 180000;
+    while (Date.now() < limit) {
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        try {
+            const response = await fetch('/auth/status', { signal: AbortSignal.timeout(4000) });
+            if (response.ok && !(await response.json()).authenticated) break;
+        } catch (err) { /* Restarting */ }
+    }
+    window.location.href = '/';
+}
+
 async function sendUpdate(type) {
     const file = document.getElementById(type + 'File').files[0];
     const status = document.getElementById('otaStatus');
@@ -88,7 +101,7 @@ async function sendUpdate(type) {
     request.onload = () => {
         if (request.status === 200) {
             status.innerText = 'Mise à jour réussie, redémarrage...';
-            setTimeout(() => { window.location.href = '/'; }, 25000);
+            waitRestart();
             return;
         }
         let message = '';
