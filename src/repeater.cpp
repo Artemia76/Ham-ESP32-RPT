@@ -44,7 +44,7 @@ CRepeater::CRepeater() :
     _squelch(6),
     _ina219(0x40),
     _ina219_ok(false),
-    _start_message("louise2.wav"),
+    _start_message("welcome.wav"),
     _end_message("end.wav"),
     _beep("beep.wav"),
     _t1s(1000,std::bind(&CRepeater::OnTimer1S,this)),
