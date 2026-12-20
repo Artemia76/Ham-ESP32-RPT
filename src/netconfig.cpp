@@ -44,8 +44,9 @@ CNetConfig::CNetConfig () :
     if (storage.begin("network", true))
     {
         active = storage.getString("active", "");
-        trial = storage.getString("trial", "");
-        _failed = storage.getString("failed", "");
+        // Often missing: do not let the library log an error
+        if (storage.isKey("trial")) trial = storage.getString("trial", "");
+        if (storage.isKey("failed")) _failed = storage.getString("failed", "");
         storage.end();
     }
 
