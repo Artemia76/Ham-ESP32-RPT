@@ -17,4 +17,8 @@ g++ $flags test_ulaw.cpp -o "$out/ulaw" && "$out/ulaw"
 g++ $flags test_tone.cpp -o "$out/tone" && "$out/tone"
 g++ $flags test_wav.cpp -o "$out/wav" && "$out/wav"
 python3 test_receiver.py
-if command -v node > /dev/null; then node test_ota.js; fi
+if command -v node > /dev/null; then
+    node test_ota.js
+    node test_announces.js "$out/10s.wav"
+    "$out/wav" "$out/10s.wav"
+fi

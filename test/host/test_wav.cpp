@@ -21,7 +21,8 @@ static void Put(Bytes& wav, size_t pos, uint32_t value) {
 
 static bool Valid(const Bytes& wav) { return IsValidWav(wav.data(), wav.size()); }
 
-int main() {
+int main(int argc, char** argv) {
+    if (argc > 1) CHECK(Valid(Load(argv[1]))); // 10 s file made by the web page
     CHECK(IsValidAnnounceName("a") && IsValidAnnounceName("Bonjour F5ZEV_2-b"));
     CHECK(IsValidAnnounceName(std::string(32, 'a').c_str()) && !IsValidAnnounceName(std::string(33, 'a').c_str()));
     for (const char* name : {"", "-", " a", "a ", ".tmp", "a.wav", "../x", "a/b", "a\\b", "été", "a\nb", "a\"b", "_a"})

@@ -5,7 +5,7 @@
 let currentUserRole = '';
 let diagTimer = null;
 
-const TABS = ['dashboard', 'admin', 'system', 'account'];
+const TABS = ['dashboard', 'announces', 'admin', 'system', 'account'];
 
 // Returns false if the dashboard cannot be used
 async function checkAuth() {
@@ -25,6 +25,7 @@ async function checkAuth() {
 
         if (data.mustChangePassword) {
             document.getElementById('tabDashboard').classList.add('hidden');
+            document.getElementById('tabAnnounces').classList.add('hidden');
             document.getElementById('mustChange').classList.remove('hidden');
             showTab('account');
             return false;
@@ -48,6 +49,8 @@ function showTab(tab) {
     });
 
     clearInterval(diagTimer);
+    clearTimeout(announceTimer);
+    if (tab === 'announces') loadAnnounces();
     if (tab === 'admin') loadUsers();
     if (tab === 'system') {
         loadDiag();
@@ -387,5 +390,6 @@ window.onload = async () => {
     document.getElementById('passwordForm').onsubmit = changePassword;
     document.getElementById('streamForm').onsubmit = saveStream;
     document.getElementById('networkForm').onsubmit = saveNetwork;
+    initAnnounces();
     if (await checkAuth()) initDashboard();
 };
