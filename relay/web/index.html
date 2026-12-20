@@ -74,7 +74,8 @@
             // Red above S9, which is at 9/13 of the whole scale
             const red = 9 / s * 100;
             bar.style.background = s > 9 ? `linear-gradient(to right, green ${red}%, red ${red}%)` : '';
-            document.getElementById('rx').classList.toggle('rx', online && state.rx);
+            // Listening unless it transmits, and state.rx is a received carrier: both while repeating it
+            document.getElementById('rx').classList.toggle('rx', online && (state.rx || !state.tx));
             document.getElementById('tx').classList.toggle('tx', online && state.tx);
         }
         async function pollState() {
