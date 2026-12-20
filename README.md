@@ -158,6 +158,8 @@ without PlatformIO. It erases the settings and accounts of a device already in u
 esptool --chip esp32s3 write-flash 0 ham-esp32-rpt-factory.bin
 ```
 
+The images of each version are on the [releases page](https://github.com/Artemia76/Ham-ESP32-RPT/releases).
+
 ### Network setup
 
 Without network settings, the device opens its own WiFi network, called the setup portal:
@@ -220,6 +222,14 @@ See [relay/README.md](relay/README.md).
 ### Tests
 
 `test/host/run.sh` runs the hardware independent tests on a PC.
+
+### Releases
+
+GitHub runs these tests and builds the firmware for each pull request, the files are attached to the run. To release a version:
+
+1. Push a tag on `main`: `git tag v1.0.0 && git push origin v1.0.0`
+2. GitHub builds the files and makes a **draft** release
+3. Try the factory image on a blank board, then publish the draft
 
 <!-- USAGE EXAMPLES -->
 ## Usage
