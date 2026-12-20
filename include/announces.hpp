@@ -127,6 +127,7 @@ private:
     String _slots[SLOT_COUNT]; // Chosen names, see NO_FILE
     size_t _free;              // Space left for the files of the user
     Change _change;
+    std::atomic<bool> _requested; // _change is waiting or running, read in each main loop
     bool _running;             // _change started
     const char* _error;        // Of the last change
     File _file;

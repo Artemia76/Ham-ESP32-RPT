@@ -51,6 +51,7 @@ constexpr SlotInfo SLOTS[CAnnounces::SLOT_COUNT] = {{"start", "welcome"}, {"beep
 
 CAnnounces::CAnnounces () :
     _free(0),
+    _requested(false),
     _running(false),
     _error(nullptr),
     _written(0),
@@ -157,6 +158,7 @@ bool CAnnounces::IsBusy ()
 
 void CAnnounces::OnUpdate ()
 {
+    if (!_requested) return; // The audio runs in the same loop: do not wait for the web server
     Lock lock(_mutex);
     if (_change.type == Change::NONE || _kept) return;
 
@@ -260,6 +262,7 @@ void CAnnounces::Finish (const char* pError)
     heap_caps_free(_change.data);
     if (_change.type != Change::ASSIGN) Scan();
     _change = Change();
+    _requested = false;
     _running = false;
     _error = pError;
     CRepeater::Create()->LeaveMaintenance();
@@ -394,24 +397,27 @@ void CAnnounces::SendList (AsyncWebServerRequest* pRequest)
 {
     if (!CWebServer::Require(pRequest, UserRole::USER)) return;
     JsonDocument json;
+    std::vector<Item> items;
     {
+        // Only copies: the repeater needs this lock to start an announce
         Lock lock(_mutex);
+        items = _items;
         for (int i = 0; i < SLOT_COUNT; i++)
         {
             const Item* item = Resolve((Slot)i);
             json["slots"][SLOTS[i].key] = item != nullptr ? item->name : String();
         }
-        JsonArray files = json["files"].to<JsonArray>();
-        for (const Item& item : _items)
-        {
-            JsonObject file = files.add<JsonObject>();
-            file["name"] = item.name;
-            file["size"] = item.size;
-            file["factory"] = item.factory;
-        }
         json["free"] = _free;
         json["busy"] = _running ? "writing" : (Closed() ? "waiting" : "");
         json["error"] = _error != nullptr ? _error : "";
+    }
+    JsonArray files = json["files"].to<JsonArray>();
+    for (const Item& item : items)
+    {
+        JsonObject file = files.add<JsonObject>();
+        file["name"] = item.name;
+        file["size"] = item.size;
+        file["factory"] = item.factory;
     }
     CWebServer::SendJson(pRequest, json);
 }
@@ -476,6 +482,7 @@ void CAnnounces::Request (AsyncWebServerRequest* pRequest, Change::Type pType)
         }
     }
     _change = change;
+    _requested = true;
     _error = nullptr;
     Answer(pRequest, 200);
 }
@@ -532,6 +539,7 @@ void CAnnounces::UploadEnd ()
     if (IsValidWav(_upload.data, _upload.size))
     {
         _change = _upload; // The main loop frees the data
+        _requested = true;
         _error = nullptr;
         _code = 200;
     }

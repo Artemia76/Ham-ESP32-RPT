@@ -372,25 +372,21 @@ void CRepeater::OnUpdate()
 
 String CRepeater::onGet(const String& pCommand, const String& pData)
 {
-  std::lock_guard<std::recursive_mutex> lock(_mutex);
-  String Result = "";
-  if (pCommand == "RSSI")
-  {
-    Result = String(_RSSI.S);
-  }
-  else if (pCommand == "Tone")
+  // Network task: the main loop needs _mutex, only hold it to copy the values
+  if (pCommand == "RSSI") return String(GetS());
+
+  JsonDocument json;
+  if (pCommand == "Tone")
   {
     CToneDetector tone = _audio->Get1750Tone();
-    JsonDocument json;
     json["freq"] = (int)lroundf(tone.Frequency());
     json["purity"] = (int)lroundf(tone.Purity() * 100.0f);
     json["level"] = (int)lroundf(tone.Level());
     json["detected"] = tone.Detected();
-    serializeJson(json, Result);
   }
   else if (pCommand == "Config")
   {
-    JsonDocument json;
+    std::lock_guard<std::recursive_mutex> lock(_mutex);
     json["state"] =  _enabled;
     json["squelch"] = _squelch;
     json["tot"] = _TOT;
@@ -398,9 +394,12 @@ String CRepeater::onGet(const String& pCommand, const String& pData)
     json["StartVol"] = (int)(_StartVol*100.0);
     json["RBVol"] = (int)(_RBVol*100.0);
     json["EndVol"] = (int)(_EndVol*100.0);
-    serializeJson(json, Result);
   }
-  return Result;
+  else return "";
+
+  String result;
+  serializeJson(json, result);
+  return result;
 }
 
 /*****************************************************************************/
