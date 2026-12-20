@@ -500,12 +500,12 @@ void CWebServer::WiFiGotIP(WiFiEvent_t event, WiFiEventInfo_t info)
 void CWebServer::WiFiStationDisconnected(WiFiEvent_t event, WiFiEventInfo_t info)
 {
     if (_network->IsPortal()) return;
-    uint32_t delay = ReconnectDelayMs(_failures++);
+    uint32_t wait = ReconnectDelayMs(_failures++);
     // Only the first loss is shown, then each try
     if (_connected) _log->Message ("WiFi lost connection. Reason: " + String(info.wifi_sta_disconnected.reason));
     else LogDebug("WiFi connection failed. Reason: " + String(info.wifi_sta_disconnected.reason));
     _connected = false;
-    _retryAt = millis() + delay;
+    _retryAt = millis() + wait;
     _retryPending = true;
 }
 
