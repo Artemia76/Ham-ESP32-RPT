@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Gianni Peschiutta (F4IKZ)
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Target "factory": one image with everything for a new device (PlatformIO post script)."""
 import os
 import struct

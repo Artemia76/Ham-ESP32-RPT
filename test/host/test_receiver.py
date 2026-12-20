@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Gianni Peschiutta (F4IKZ)
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Relay tests without network: python3 test/host/test_receiver.py"""
 import os
 import sys

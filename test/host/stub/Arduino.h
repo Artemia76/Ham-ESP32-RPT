@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Gianni Peschiutta (F4IKZ)
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Minimal Arduino environment to run the project sources on a PC
 #pragma once
 #include <cstdint>

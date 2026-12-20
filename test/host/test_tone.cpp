@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Gianni Peschiutta (F4IKZ)
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 1750 Hz detection on synthetic signals, with the same window and stride as the firmware
 #include <cmath>
 #include <functional>

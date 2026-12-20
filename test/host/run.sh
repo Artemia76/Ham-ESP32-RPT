@@ -1,8 +1,11 @@
 #!/bin/sh
+# Copyright (c) 2026 Gianni Peschiutta (F4IKZ)
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Run the hardware independent tests on a PC: test/host/run.sh <ArduinoJson folder>
 # Needs g++ and the OpenSSL headers. PlatformIO puts ArduinoJson in .pio/libdeps/*/ArduinoJson
 set -e
 cd "$(dirname "$0")"
+python3 ../../scripts/check_license.py
 json=${1:-$(ls -d ../../.pio/libdeps/*/ArduinoJson | head -1)}
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT

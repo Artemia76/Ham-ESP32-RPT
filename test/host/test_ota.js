@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Gianni Peschiutta (F4IKZ)
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Check the JavaScript SHA-256 and the image checks: node test/host/test_ota.js [firmware.bin littlefs.bin]
 const fs = require('fs'), path = require('path'), vm = require('vm'), crypto = require('crypto'), assert = require('assert');
 const ctx = vm.createContext({ console });

@@ -274,7 +274,12 @@ Don't forget to give the project a star! Thanks again!
 <!-- LICENSE -->
 ## License
 
-Distributed under the Unlicense License. See `LICENSE.txt` for more information.
+Copyright (c) 2024-2026 Gianni Peschiutta (F4IKZ) and contributors.
+
+Distributed under the GNU General Public License, version 3 or later. See [LICENSE.txt](LICENSE.txt) for the whole text, and
+[THIRD_PARTY.md](THIRD_PARTY.md) for the libraries and documents under other licenses.
+
+Every source file starts with its copyright and license, `scripts/check_license.py` checks it.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -311,16 +316,16 @@ Use this space to list resources you find helpful and would like to give credit 
 
 <!-- MARKDOWN LINKS & IMAGES -->
 <!-- https://www.markdownguide.org/basic-syntax/#reference-style-links -->
-[contributors-shield]: https://img.shields.io/github/contributors/othneildrew/Best-README-Template.svg?style=for-the-badge
+[contributors-shield]: https://img.shields.io/github/contributors/Artemia76/Ham-ESP32-RPT.svg?style=for-the-badge
 [contributors-url]: https://github.com/Artemia76/Ham-ESP32-RPT/graphs/contributors
-[forks-shield]: https://img.shields.io/github/forks/othneildrew/Best-README-Template.svg?style=for-the-badge
+[forks-shield]: https://img.shields.io/github/forks/Artemia76/Ham-ESP32-RPT.svg?style=for-the-badge
 [forks-url]: https://github.com/Artemia76/Ham-ESP32-RPT/network/members
-[stars-shield]: https://img.shields.io/github/stars/othneildrew/Best-README-Template.svg?style=for-the-badge
+[stars-shield]: https://img.shields.io/github/stars/Artemia76/Ham-ESP32-RPT.svg?style=for-the-badge
 [stars-url]: https://github.com/Artemia76/Ham-ESP32-RPT/stargazers
-[issues-shield]: https://img.shields.io/github/issues/othneildrew/Best-README-Template.svg?style=for-the-badge
+[issues-shield]: https://img.shields.io/github/issues/Artemia76/Ham-ESP32-RPT.svg?style=for-the-badge
 [issues-url]: https://github.com/Artemia76/Ham-ESP32-RPT/issues
-[license-shield]: https://img.shields.io/github/license/othneildrew/Best-README-Template.svg?style=for-the-badge
-[license-url]: https://github.com/Artemia76/Ham-ESP32-RPT/blob/master/LICENSE.txt
+[license-shield]: https://img.shields.io/github/license/Artemia76/Ham-ESP32-RPT.svg?style=for-the-badge
+[license-url]: https://github.com/Artemia76/Ham-ESP32-RPT/blob/main/LICENSE.txt
 [product-screenshot]: images/screenshot.jpg
 [PIO.js]: https://img.shields.io/badge/pioarduino-000000?style=for-the-badge&logo=pioarduino&logoColor=white
 [PIO-url]: https://github.com/pioarduino

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Gianni Peschiutta (F4IKZ)
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Receive the repeater audio and send it to Icecast through ffmpeg.
 
 Protocol (TCP): the repeater sends "HAMRPT2 <token>\\n" ("HAMRPT1" for the first firmwares),
