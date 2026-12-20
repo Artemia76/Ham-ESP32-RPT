@@ -5,7 +5,8 @@
  * @version 0.1
  * @date 2026-12-12
  * 
- * @copyright Copyright (c) 2026
+ * @copyright Copyright (c) 2026 Gianni Peschiutta (F4IKZ)
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * 
  * This program is free software: you can redistribute it and/or modify
@@ -85,6 +86,13 @@ void TxGuard::SetPTT(bool pOn)
 {
     digitalWrite(PTT, pOn ? HIGH : LOW);
     _ptt = pOn;
+}
+
+/*****************************************************************************/
+
+bool TxGuard::IsPTT()
+{
+    return _ptt;
 }
 
 /*****************************************************************************/

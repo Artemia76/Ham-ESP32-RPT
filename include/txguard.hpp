@@ -5,7 +5,8 @@
  * @version 0.1
  * @date 2026-12-12
  * 
- * @copyright Copyright (c) 2026
+ * @copyright Copyright (c) 2026 Gianni Peschiutta (F4IKZ)
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * 
  * This program is free software: you can redistribute it and/or modify
@@ -47,6 +48,9 @@ namespace TxGuard
 
     /// Key or release the transmitter
     void SetPTT(bool pOn);
+
+    /// True while transmitting, readable from any task
+    bool IsPTT();
 
     /// True once after the guard had to release the PTT
     bool TakeTripped();

@@ -5,7 +5,8 @@
  * @version 0.1
  * @date 2025-02-13
  * 
- * @copyright Copyright (c) 2025
+ * @copyright Copyright (c) 2025 Gianni Peschiutta (F4IKZ)
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * 
  * This program is free software: you can redistribute it and/or modify
@@ -87,6 +88,16 @@ public:
     bool IsRssiOk () const { return _ina219_ok; }
 
     /**
+     * @brief S-meter of the received signal (0 to 13, above 9: S9+10 dB steps), any task
+     */
+    int GetS () const { return _publicS; }
+
+    /**
+     * @brief True if a carrier is received, any task
+     */
+    bool IsCarrier () const { return _CD; }
+
+    /**
      * @brief Stop the repeater during an update
      * @return false if it is transmitting, nothing is changed then
      */
@@ -95,8 +106,10 @@ public:
 
     /**
      * @brief Release the transmitter, then restart the MCU one second later
+     * @param pWait The main loop must not wait: it is the one which reads the commands
+     * @return false if the request could not be sent
      */
-    void RequestRestart ();
+    bool RequestRestart (TickType_t pWait = portMAX_DELAY);
 
 protected:
 
@@ -166,7 +179,8 @@ private:
     float _RBVol;
     float _EndVol;
     bool _lastCD;
-    bool _CD;
+    std::atomic<bool> _CD;
+    std::atomic<int> _publicS{0}; // Copy of _RSSI.S for the other tasks
     bool _playingRogerBeep;
     int _squelch;
     bool _HalfSecondBlink;

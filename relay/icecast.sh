@@ -1,4 +1,6 @@
 #!/bin/sh
+# Copyright (c) 2026 Gianni Peschiutta (F4IKZ)
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Build the Icecast configuration from the environment, then start it
 set -eu
 umask 077
