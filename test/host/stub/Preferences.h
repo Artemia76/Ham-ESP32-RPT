@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Gianni Peschiutta (F4IKZ)
+// SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "Arduino.h"
 #include <map>

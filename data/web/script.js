@@ -1,3 +1,5 @@
+// Copyright (c) 2025 Gianni Peschiutta (F4IKZ)
+// SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 
 let currentUserRole = '';
