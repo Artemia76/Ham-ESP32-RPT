@@ -28,6 +28,7 @@
 #include <ESPmDNS.h>
 #include <esp_heap_caps.h>
 #include <esp_mac.h>
+#include <esp_wifi.h>
 #include <esp_timer.h>
 #include <nvs.h>
 
@@ -333,7 +334,17 @@ void CWebServer::Start ()
     const NetSetting& setting = _network->Current();
     WiFi.setAutoReconnect(true);
     _log->Message ("Connecting to " + setting.ssid + " ...");
-    WiFi.begin(setting.ssid.c_str(), setting.password.c_str());
+    WiFi.begin(setting.ssid.c_str(), setting.password.c_str(), 0, nullptr, false);
+
+    // With ESP-IDF 6.1.1, the "WPA3 compatible" mode makes some access points fail during the
+    // key exchange (reason 17), even with WPA2. Plain WPA2 and WPA3 are still available.
+    wifi_config_t config = {};
+    if (esp_wifi_get_config(WIFI_IF_STA, &config) == ESP_OK)
+    {
+        config.sta.disable_wpa3_compatible_mode = 1;
+        esp_wifi_set_config(WIFI_IF_STA, &config);
+    }
+    if (esp_wifi_connect() != ESP_OK) _log->Message ("WiFi Starting Error...", CLog::ERROR);
     WiFi.setSleep(false);
 }
 
