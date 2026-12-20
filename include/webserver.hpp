@@ -141,6 +141,13 @@ private:
     // Init State
     bool _initialized;
     std::atomic<bool> _serverStarted;
+
+    // WiFi reconnection, spaced out. The driver's own one tries again at once, about every second
+    std::atomic<bool> _retryPending{false};
+    std::atomic<uint32_t> _retryAt{0};
+    uint32_t _failures = 0;    // Event task only
+    bool _connected = false;   // Event task only
+    uint32_t _lastTry = 0;     // Main loop only
     /**
      * @brief Suscribe to webserver events
      * 

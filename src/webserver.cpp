@@ -340,7 +340,7 @@ void CWebServer::Start ()
     }
     // The server itself starts on the first IP address
     const NetSetting& setting = _network->Current();
-    WiFi.setAutoReconnect(true);
+    WiFi.setAutoReconnect(false); // See WiFiStationDisconnected()
     _log->Message ("Connecting to " + setting.ssid + " ...");
     WiFi.begin(setting.ssid.c_str(), setting.password.c_str(), 0, nullptr, false);
 
@@ -471,6 +471,9 @@ void CWebServer::WiFiStationConnected(WiFiEvent_t event, WiFiEventInfo_t info)
 /*************************************************************************** */
 void CWebServer::WiFiGotIP(WiFiEvent_t event, WiFiEventInfo_t info)
 {
+    _connected = true;
+    _failures = 0;
+    _retryPending = false;
     _log->Message ("IP address: " + WiFi.localIP().toString());
     _log->Message ("Wifi Channel: " + String(WiFi.channel()));
     _network->Confirm();
@@ -496,7 +499,14 @@ void CWebServer::WiFiGotIP(WiFiEvent_t event, WiFiEventInfo_t info)
 /*************************************************************************** */
 void CWebServer::WiFiStationDisconnected(WiFiEvent_t event, WiFiEventInfo_t info)
 {
-    _log->Message ("WiFi lost connection. Reason: "+ String(info.wifi_sta_disconnected.reason));
+    if (_network->IsPortal()) return;
+    uint32_t delay = ReconnectDelayMs(_failures++);
+    // Only the first loss is shown, then each try
+    if (_connected) _log->Message ("WiFi lost connection. Reason: " + String(info.wifi_sta_disconnected.reason));
+    else LogDebug("WiFi connection failed. Reason: " + String(info.wifi_sta_disconnected.reason));
+    _connected = false;
+    _retryAt = millis() + delay;
+    _retryPending = true;
 }
 
 /*****************************************************************************/
@@ -520,10 +530,12 @@ void CWebServer::_unSubscribe(CWebServerEvent* pSubscriber)
 
 void CWebServer::OnTimer30S()
 {
-    if (!_network->IsPortal() && !WiFi.isConnected())
+    // In case a try ends without any event: the next one would never be scheduled
+    if (!_network->IsPortal() && !WiFi.isConnected() && !_retryPending && millis() - _lastTry >= 60000)
     {
+        _lastTry = millis();
         _log->Message ("WiFi Trying to reconnect...");
-        WiFi.reconnect();
+        esp_wifi_connect();
     }
 }
 
@@ -538,6 +550,14 @@ void CWebServer::OnTimer1S()
 
 void CWebServer::OnUpdate()
 {
+    if (_retryPending && (int32_t)(millis() - _retryAt) >= 0)
+    {
+        _retryPending = false;
+        _lastTry = millis();
+        _log->Message ("WiFi Trying to reconnect...");
+        // Only queued to the WiFi task: does not wait for the result
+        esp_wifi_connect();
+    }
     _t1s.Update();
     _t30s.Update();
 }
