@@ -68,7 +68,8 @@ class Mixer:
 class Status:
     """Last state received from the repeater, for the public page."""
 
-    def __init__(self):
+    def __init__(self, name=""):
+        self.name = name  # Shown on the public page, empty for its default title
         self.s = 0
         self.rx = False
         self.tx = False
@@ -88,6 +89,8 @@ class Status:
     def to_json(self, now, wall_time):
         online = self.received is not None and now - self.received < STATUS_TIMEOUT
         state = {"online": online, "time": int(wall_time)}
+        if self.name:
+            state["name"] = self.name
         if online:
             state.update(s=self.s, rx=self.rx, tx=self.tx)
         return json.dumps(state)
@@ -199,16 +202,17 @@ async def main():
     if not 16 <= len(token) <= 64:
         sys.exit("RELAY_TOKEN must have 16 to 64 characters")
     mixer = Mixer()
-    status = Status()
+    name = os.environ.get("STREAM_NAME", "")
+    status = Status(name)
     receiver = Receiver(token, mixer, status)
     server = await asyncio.start_server(receiver.handle, "0.0.0.0", int(os.environ.get("RELAY_PORT", "8010")), limit=4096)
     task = asyncio.current_task()
-    for name in (signal.SIGTERM, signal.SIGINT):
-        asyncio.get_running_loop().add_signal_handler(name, task.cancel)
+    for stop in (signal.SIGTERM, signal.SIGINT):
+        asyncio.get_running_loop().add_signal_handler(stop, task.cancel)
     async with server:
         try:
             await asyncio.gather(
-                play(mixer, os.environ["OUTPUT_URL"], os.environ.get("STREAM_NAME", "Ham repeater")),
+                play(mixer, os.environ["OUTPUT_URL"], name or "Ham repeater"),
                 publish(status, os.environ.get("STATUS_FILE", "/opt/relay/web/live/status.json")))
         except asyncio.CancelledError:
             pass
