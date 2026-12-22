@@ -33,6 +33,10 @@ assert json.loads(st.to_json(6.0, 1001)) == {"online": True, "time": 1001, "s": 
 st.update(bytes([200, 3]), 7.0)
 assert json.loads(st.to_json(7.0, 1002))["s"] == 13 and json.loads(st.to_json(7.0, 1002))["tx"]
 assert not json.loads(st.to_json(17.5, 1012))["online"]  # Nothing received for too long
+named = Status("Relais F5ZEV")
+assert json.loads(named.to_json(0, 1000)) == {"online": False, "time": 1000, "name": "Relais F5ZEV"}
+named.update(bytes([3, 0]), 1.0)
+assert json.loads(named.to_json(2.0, 1001))["name"] == "Relais F5ZEV"
 for bad in (b"", b"\x01", b"\x01\x02\x03"):
     try:
         st.update(bad, 8.0)
