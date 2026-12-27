@@ -50,7 +50,7 @@
 // RSSI and carrier detection
 #define RSSI_PERIOD_MS 20    // INA219 reading period
 #define CD_ON_DELAY_MS 40    // Carrier seen during this time before opening
-#define CD_OFF_DELAY_MS 150  // Carrier lost during this time before closing
+#define CD_OFF_DELAY_MS 40  // Carrier lost during this time before closing
 #define INA219_MAX_ERRORS 3  // Consecutive errors before considering it lost
 #define INA219_RETRY_MS 5000
 

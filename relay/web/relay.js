@@ -35,11 +35,25 @@
     // the relay itself is stopped (no clock comparison, the visitor's one may be wrong)
     const STALE_MS = 10000;
     let lastTime = null, lastChange = Date.now();
+    // Name of the repeater given by the relay (STREAM_NAME), "Répéteur" without it
+    let name = 'Répéteur';
+    function showName(state) {
+        if (!state || typeof state.name !== 'string' || !state.name.trim()) return;
+        const received = state.name.trim().slice(0, 60);
+        if (received === name) return;
+        name = received;
+        // The widget keeps the title given in its address
+        if (!window.RELAY_TITLE_FIXED) {
+            if ($('title')) $('title').textContent = name;
+            document.title = name;
+        }
+    }
     function showState(state) {
         const online = Boolean(state && state.online);
+        showName(state);
         $('state').classList.toggle('offline', !online);
         $('online').textContent = state === null ? 'Relais de diffusion indisponible.' :
-            online ? 'Répéteur en ligne.' : 'Répéteur hors ligne.';
+            name + (online ? ' en ligne.' : ' hors ligne.');
         const s = online ? state.s : 0;
         $('sValue').textContent = !online ? '--' : s <= 9 ? 'S' + s : 'S9+' + (s - 9) * 10;
         const bar = $('sBar');

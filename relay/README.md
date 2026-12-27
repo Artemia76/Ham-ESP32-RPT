@@ -13,7 +13,8 @@ ESP32 --(réseau local, port 8010)--> receiver --> ffmpeg (MP3 48 kbit/s) --> Ic
 Il faut une machine (PC, Raspberry Pi...) avec Docker, sur le même réseau que le répéteur.
 
 1. `cp .env.example .env`, puis remplir `RELAY_TOKEN` et `SOURCE_PASSWORD` avec deux valeurs différentes, obtenues avec
-   `openssl rand -hex 24`.
+   `openssl rand -hex 24`. `STREAM_NAME` est le nom affiché sur la page publique et dans le widget (« Répéteur » s'il
+   est vide).
 2. `docker compose up -d --build`
 3. Dans l'interface du répéteur, onglet « Système », carte « Diffusion audio » : adresse de cette machine, port 8010,
    valeur de `RELAY_TOKEN`, puis activer. L'état doit passer à « connectée ».
@@ -45,7 +46,7 @@ s'intègre dans un autre site, par exemple un bloc « HTML personnalisé » de W
 ```
 
 - Le relais doit être en HTTPS (profil `https`) : un site en HTTPS bloque une iframe ou un son en HTTP.
-- `titre` est facultatif (60 caractères au plus, espaces écrits `%20`).
+- `titre` est facultatif (60 caractères au plus, espaces écrits `%20`) : sans lui, le widget affiche `STREAM_NAME`.
 - Le fond de la page est transparent autour de la carte, qui occupe toute la largeur de l'iframe.
 
 ## Dépannage

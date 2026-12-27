@@ -22,7 +22,7 @@ services:
     depends_on: [icecast]
     environment:
       RELAY_TOKEN: ${RELAY_TOKEN:?see .env.example}
-      STREAM_NAME: ${STREAM_NAME:-Ham repeater}
+      STREAM_NAME: ${STREAM_NAME:-}
       OUTPUT_URL: icecast://source:${SOURCE_PASSWORD}@icecast:8000/repeater.mp3
     volumes:
       - live:/opt/relay/web/live
